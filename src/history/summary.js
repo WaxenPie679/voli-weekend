@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { DateTime } from 'luxon';
 import { obsKey } from './store.js';
 import { listDayFiles, readDayFile } from './run.js';
+import { GRUPPI } from '../gruppi.js';
 
 /** @typedef {import('./observe.js').Obs} Obs */
 /** [settimana, mediana, p25, p75, n] */
@@ -66,6 +67,21 @@ export function risePoint(curve, rel) {
   return s;
 }
 
+/** Perché manca il consiglio d'acquisto (stesse condizioni di risePoint, nello stesso ordine).
+ * null quando risePoint dà un numero. */
+export function riseReason(curve, rel) {
+  if (rel === 'prima') return 'pochi-giorni';
+  const usable = curve.filter((r) => r[4] >= MIN_POINTS_WEEK).sort((a, b) => a[0] - b[0]);
+  if (usable.length < MIN_USABLE_WEEKS) return 'poche-settimane';
+  let min = Infinity;
+  let minWeek = -1;
+  for (const r of usable) {
+    if (r[1] <= min) { min = r[1]; minWeek = r[0]; }
+  }
+  if (minWeek === 0) return 'minimo-ora';
+  return risePoint(curve, rel) === null ? 'nessuna-salita' : null;
+}
+
 /** Giorni dall'epoca per una data AAAA-MM-GG (con cache: poche date distinte). */
 function dayNumberFactory() {
   const cache = new Map();
@@ -83,9 +99,9 @@ function dayNumberFactory() {
  * Riepilogo per tratta dallo storico a variazioni.
  * @param {{day:string, rows:Obs[]}[]} days giorni (ordinati o no) con le sole righe cambiate
  * @param {object} routes tabella `compagnia|origine|destinazione` → {city, country, ...}
- * @param {{generatedAt:string}} opts
+ * @param {{generatedAt:string, home?:string[]}} opts (home: aeroporti di casa del gruppo)
  */
-export function buildSummary(days, routes, { generatedAt }) {
+export function buildSummary(days, routes, { generatedAt, home = ['BRI', 'BDS'] }) {
   const sorted = [...days].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
   const dayNum = dayNumberFactory();
   const state = new Map(); // obsKey -> Obs, aggiornato giorno per giorno
@@ -144,8 +160,8 @@ export function buildSummary(days, routes, { generatedAt }) {
       info = routes[`${a}|${from}|${to}`] ?? routes[`${a}|${to}|${from}`];
       if (info) break;
     }
-    // senza dati sulla tratta: codice dell'aeroporto estero (le basi di casa sono BRI e BDS)
-    const city = info?.city ?? (to === 'BRI' || to === 'BDS' ? from : to);
+    // senza dati sulla tratta: codice dell'altro aeroporto (rispetto alle basi di casa del gruppo)
+    const city = info?.city ?? (home.includes(to) ? from : to);
     const country = info?.country ?? '';
     const perAirline = {};
     for (const a of airlines) {
@@ -163,7 +179,7 @@ export function buildSummary(days, routes, { generatedAt }) {
         .filter(([date]) => date >= cutoff)
         .sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))
         .map(([date, v]) => [date, v.cambi, v.orario]);
-      perAirline[a] = { curve, rise: risePoint(curve, rel), flights: fl };
+      perAirline[a] = { curve, rise: risePoint(curve, rel), motivo: riseReason(curve, rel), flights: fl };
     }
     indexRoutes.push({ from, to, city, country, airlines });
     files.set(rk, { from, to, city, country, lastDay, daysCollected, reliability: rel, airlines: perAirline });
@@ -180,7 +196,7 @@ export function buildSummary(days, routes, { generatedAt }) {
  * errore il riepilogo precedente resta intatto.
  * @returns {Promise<{routes:number, bytes:number}>}
  */
-export async function writeSummary(dir, { out, now = DateTime.now(), log = console.log } = {}) {
+export async function writeSummary(dir, { out, now = DateTime.now(), log = console.log, home } = {}) {
   if (!out) throw new Error('writeSummary: manca la cartella di destinazione (out)');
   const tmp = `${out}.tmp`;
   const final = out;
@@ -192,7 +208,7 @@ export async function writeSummary(dir, { out, now = DateTime.now(), log = conso
     for (const f of dayFiles) days.push({ day: f.name.slice(0, 10), rows: await readDayFile(dir, f.path) });
     let routes = {};
     try { routes = JSON.parse(await readFile(join(dir, 'routes.json'), 'utf8')); } catch (err) { if (err.code !== 'ENOENT') throw err; }
-    const { index, files } = buildSummary(days, routes, { generatedAt: now.toUTC().toISO() });
+    const { index, files } = buildSummary(days, routes, { generatedAt: now.toUTC().toISO(), ...(home && { home }) });
     await rm(tmp, { recursive: true, force: true });
     await mkdir(tmp, { recursive: true });
     let bytes = 0;
@@ -216,7 +232,10 @@ export async function writeSummary(dir, { out, now = DateTime.now(), log = conso
 if (process.argv[1]?.endsWith('history/summary.js')) {
   const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
   try {
-    await writeSummary(arg('--dir') ?? './history', { out: arg('--out') });
+    const homeArg = arg('--home');
+    const home = homeArg ? homeArg.split(',').map((x) => x.trim()).filter(Boolean)
+      : (GRUPPI[process.env.GRUPPO]?.aeroporti ?? ['BRI', 'BDS']);
+    await writeSummary(arg('--dir') ?? './history', { out: arg('--out'), home: [...home] });
   } catch (err) {
     console.error(`riepilogo fallito: ${err.message}`);
     process.exitCode = 1;

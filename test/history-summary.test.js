@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DateTime } from 'luxon';
-import { quantile, reliability, risePoint, buildSummary, writeSummary } from '../src/history/summary.js';
+import { quantile, reliability, risePoint, riseReason, buildSummary, writeSummary } from '../src/history/summary.js';
 import { encodeCsv } from '../src/history/store.js';
 
 const row = (airline, origin, dest, date, state, price = null) => ({ airline, origin, dest, date, state, price });
@@ -233,4 +233,30 @@ test('writeSummary: senza file giornalieri rifiuta e lascia intatto il riepilogo
     await rm(dir, { recursive: true, force: true });
     await rm(empty, { recursive: true, force: true });
   }
+});
+
+test('riseReason: motivo per cui manca il consiglio', () => {
+  const salita = curveOf([90, 80, 70, 50, 50, 50, 50, 50, 50, 50]);
+  assert.equal(riseReason(salita, 'prima'), 'pochi-giorni');
+  assert.equal(riseReason(curveOf([90, 80, 70, 50, 50, 50, 50]), 'crescita'), 'poche-settimane');
+  assert.equal(riseReason(curveOf([50, 60, 70, 80, 90, 90, 90, 90, 90, 90]), 'crescita'), 'minimo-ora');
+  assert.equal(riseReason(curveOf([50, 50, 50, 50, 50, 50, 50, 50, 50, 50]), 'crescita'), 'nessuna-salita');
+  assert.equal(riseReason(salita, 'crescita'), null);
+});
+
+test('buildSummary: città di ripiego con basi di casa configurabili', () => {
+  const days = [{ day: '2026-11-12', rows: [
+    row('ryanair', 'FCO', 'STN', '2026-11-20', 'prezzo', 30),
+    row('ryanair', 'STN', 'FCO', '2026-11-22', 'prezzo', 40),
+  ] }];
+  const { files } = buildSummary(days, {}, { ...opts, home: ['FCO', 'CIA'] });
+  assert.equal(files.get('FCO-STN').city, 'STN');
+  assert.equal(files.get('STN-FCO').city, 'STN');
+});
+
+test('buildSummary: motivo accanto a rise per ogni compagnia', () => {
+  const days = [{ day: '2026-11-12', rows: [row('ryanair', 'BDS', 'TRN', '2026-11-20', 'prezzo', 30)] }];
+  const a = buildSummary(days, routes, opts).files.get('BDS-TRN').airlines.ryanair;
+  assert.equal(a.rise, null);
+  assert.equal(a.motivo, 'pochi-giorni');
 });
