@@ -1,4 +1,4 @@
-// La striscia in cima a ogni pagina: il logo (firma moro su limone) e due collegamenti.
+// La striscia in cima a ogni pagina: il logo (firma moro su limone) e tre collegamenti.
 // Il logo sta dentro la pagina (non come immagine) perché la D si possa nascondere mentre l'aereo atterra (aereo.js).
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -53,6 +53,7 @@ export function intestazione({ percorso = '', aereo = false, profilo = false } =
     ${grezzo(profilo ? INTERRUTTORE : '')}
     <nav class="intestazione__menu" aria-label="Principale">
       <a href="/come-funziona/"${qui('/come-funziona/')}>Come funziona</a>
+      <a href="/storico/"${qui('/storico/')}>Storico prezzi</a>
       <a href="/premium/" data-conta="premium-menu"${qui('/premium/')}>Premium</a>
     </nav>
   </div>

@@ -1329,3 +1329,72 @@ html[data-profilo="premium"] .premium-chiuso { display: none; }
 .guarda-premium { margin: 0; }
 .guarda-premium a { font-weight: 700; }
 .premium-guarda { margin-top: 20px; }
+
+/* ---------- Storico prezzi (/storico/, js/storico.js) ---------- */
+.storico-riga { margin-top: 10px; color: var(--moro-medio); font-size: .875rem; }
+.storico > .contenitore { gap: 24px; }
+.storico-scelta { align-items: end; }
+@media (min-width: 720px) { .storico-scelta { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.storico-scelta label.segmento:has(.segmento__scelta:disabled) { opacity: .45; cursor: not-allowed; }
+.storico-stato { margin: 0; font-size: 1.0625rem; }
+.storico-tratta { display: grid; gap: 40px; }
+.storico-tratta[hidden] { display: none; }
+.storico-tratta__titolo { margin: 0; font-size: 1.0625rem; }
+.storico-tratta__titolo .dato { font-weight: 700; font-size: 1.25rem; }
+.storico-parte { display: grid; gap: 14px; padding-top: 24px; border-top: 1px solid var(--linea); }
+.storico-parte h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; }
+.storico-parte h2 .lucchetto { font-family: var(--font-testo); font-size: .9375rem; font-weight: 500; color: var(--moro-chiaro); }
+.storico-parte__spiega { margin: 0; max-width: 62ch; }
+.storico-nota { margin: 0; color: var(--moro-chiaro); font-size: .9375rem; }
+.storico-chiuso { display: grid; gap: 12px; padding: clamp(20px, 3vw, 32px); border-radius: var(--raggio); background: var(--fondo-foglia); }
+.storico-chiuso p { margin: 0; max-width: 62ch; }
+.storico-data { max-width: 320px; }
+.storico-data select {
+  min-height: 48px; padding: 0 40px 0 14px; font: inherit; color: var(--moro);
+  background: var(--panna) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%232A1A14' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center / 16px;
+  border: 1px solid rgb(42 26 20 / .32); border-radius: 12px; appearance: none;
+}
+.storico-tipo { max-width: 420px; }
+
+/* I grafici: moro per la linea, foglia per la fascia, righe tenui; testo in mono. */
+.storico-comprare { display: grid; gap: 28px; }
+@media (min-width: 900px) { .storico-comprare { grid-template-columns: 1fr 1fr; } .storico-comprare > .storico-parte__spiega { grid-column: 1 / -1; } }
+.storico-figura { display: grid; gap: 8px; margin: 0; }
+.storico-figura__titolo { font-family: var(--font-titolo); font-weight: 700; font-size: 1.125rem; }
+.storico-consiglio { margin: 0; font-weight: 500; }
+.storico-grafico, .storico-figura { max-width: 760px; }
+.grafico { display: block; width: 100%; height: auto; background: var(--panna); border: 1px solid var(--linea); border-radius: 12px; }
+.grafico__riga { stroke: var(--linea); stroke-width: 1; }
+.grafico__asse { fill: var(--moro-chiaro); font-family: var(--font-dati); font-size: 12px; }
+.grafico__fascia { fill: var(--foglia); opacity: .7; }
+.grafico__linea { fill: none; stroke: var(--moro); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.grafico__linea--gradini { stroke: var(--ruggine); }
+.grafico__punto { fill: var(--ruggine); stroke: var(--panna); stroke-width: 2; }
+
+/* Quando partire: una colonna per weekend, alta quanto il prezzo più basso; il più economico in ruggine. */
+.storico-evidenza { margin: 0; font-size: 1.0625rem; }
+.storico-evidenza strong { color: var(--ruggine); font-family: var(--font-titolo); }
+.storico-weekend { display: flex; align-items: stretch; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.storico-weekend__colonne { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(22px, 1fr); gap: 4px; flex: 1 0 auto; min-width: min(100%, 320px); height: 180px; }
+.colonna {
+  position: relative; display: flex; flex-direction: column; justify-content: flex-end;
+  min-width: 22px; height: 100%; padding: 0 0 20px; border: 0; background: none; font: inherit; cursor: pointer;
+}
+.colonna__barra { display: block; height: var(--h, 6%); border-radius: 6px 6px 2px 2px; background: var(--moro); }
+.colonna--migliore .colonna__barra { background: var(--ruggine); }
+.colonna[aria-pressed="true"] .colonna__barra { outline: 3px solid var(--limone); outline-offset: 1px; }
+.colonna:hover .colonna__barra { background: var(--moro-medio); }
+.colonna--migliore:hover .colonna__barra { background: var(--ruggine-scura); }
+.colonna:focus-visible { outline: 2px solid var(--ruggine); outline-offset: 2px; }
+.colonna--vuota { cursor: default; }
+.colonna--vuota .colonna__barra { height: 4px; background: var(--linea); }
+.colonna__mese { position: absolute; bottom: 0; left: 0; font-family: var(--font-dati); font-size: .6875rem; color: var(--moro-chiaro); white-space: nowrap; }
+.storico-oltre {
+  display: grid; align-content: end; gap: 8px; flex: 0 0 auto; width: 220px; padding: 12px;
+  border-radius: 12px; background: rgb(42 26 20 / .05); font-size: .9375rem;
+}
+.storico-oltre p { margin: 0; }
+.storico-oltre__colonne { display: grid; grid-auto-flow: column; align-items: end; gap: 4px; height: 60px; }
+.storico-oltre__colonne span { display: block; height: 100%; border-radius: 6px 6px 2px 2px; background: rgb(42 26 20 / .12); }
+.storico-dettaglio .biglietti--uno { grid-template-columns: minmax(0, 420px); }
+.storico-oltre .lucchetto { white-space: normal; }

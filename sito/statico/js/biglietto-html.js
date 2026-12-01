@@ -155,6 +155,7 @@ export function biglietto(volo, { adesso, aperto = false, affiliato = '', altre 
         <div class="matrice__altro">
           ${grezzo(altreDate(v, altre))}
           <a class="ricevilo" href="#te-lo-scriviamo">Ricevilo prima la prossima volta</a>
+          <a class="ricevilo" href="/storico/?da=${v.o}&amp;a=${v.d}">Storico prezzi</a>
         </div>
       </div>
     </div>

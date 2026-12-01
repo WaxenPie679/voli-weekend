@@ -6,7 +6,9 @@
 // 3. con localStorage che lancia un'eccezione l'interruttore funziona, senza errori in console;
 // 4. premium.json che risponde 500: striscia d'errore e lista Gratis;
 // 5. ?volo= di un volo solo Premium in Gratis: il riquadro «Questo volo si vede con Premium», che lo apre;
-// 6. senza JavaScript: niente interruttore, lucchetti come oggi.
+// 6. senza JavaScript: niente interruttore, lucchetti come oggi;
+// 11. /storico/?da=BRI&a=STN: in Premium un grafico (svg[role=img]) in «Quando comprare», in Gratis nessuno;
+//     «Un volo alla volta» e «Quando partire» disegnati; il cambio di profilo li rifà sul posto.
 // Uso: node scripts/prova-profilo.mjs [--data <cartella>]. Esce con 1 se qualcosa non va.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -231,6 +233,67 @@ async function prova(tipo) {
       controlla(richieste === 0, `nessuna richiesta di premium.json (${richieste})`);
       controlla(!(await pagina.getByText('I dati Premium adesso non si caricano.').isVisible()), 'nessun errore mostrato');
       controlla(errori.length === 0, `nessun errore in console ${errori.join(' | ')}`);
+      await contesto.close();
+    }
+
+    // 11 · Storico prezzi: il grafico di «Quando comprare» solo in Premium; le altre due parti in tutti e due.
+    {
+      const { contesto, pagina, errori } = await apri(browser);
+      const grafici = '#quando-comprare svg[role="img"]';
+      await pagina.goto(`${BASE}/storico/?da=BRI&a=STN&profilo=premium`);
+      await pagina.waitForSelector(grafici, { timeout: 15000 }).catch(() => {});
+      controlla(await visibili(pagina, grafici) > 0, 'storico in Premium: grafico vero in «Quando comprare»');
+      const etichetta = await pagina.locator(grafici).first().getAttribute('aria-label').catch(() => '');
+      controlla(/settimane dalla partenza di solito \d+ €/.test(etichetta ?? ''), `il grafico dice il dato chiave (${etichetta})`);
+      controlla((await pagina.locator('#quando-comprare .storico-consiglio').first().textContent().catch(() => '')).length > 0, 'sotto il grafico la frase su quando comprare');
+      controlla(await visibili(pagina, '#un-volo svg[role="img"]') === 1, 'storico: la linea di «Un volo alla volta»');
+      const colonnePremium = await pagina.locator('[data-colonne] .colonna').count();
+      controlla(colonnePremium > 40, `storico in Premium: 12 mesi di weekend (${colonnePremium})`);
+      controlla((await pagina.locator('[data-evidenza]').textContent()).startsWith('Il weekend più economico nei prossimi 12 mesi'), 'in evidenza il più economico dei 12 mesi');
+      controlla(await visibili(pagina, '[data-dettaglio] article.biglietto') === 1, 'il biglietto del weekend scelto');
+      // Weekend lungo: le colonne si rifanno coi soli weekend lunghi.
+      await pagina.locator('#quando-partire label.segmento', { hasText: 'Weekend lungo' }).click();
+      await pagina.waitForTimeout(300);
+      const tipiDettaglio = await pagina.locator('[data-dettaglio] article.biglietto').getAttribute('data-tipo').catch(() => null);
+      controlla(tipiDettaglio === 'lungo' || await pagina.locator('[data-dettaglio] article').count() === 0, `con Weekend lungo il biglietto è un weekend lungo (${tipiDettaglio})`);
+      controlla(!pagina.url().includes('profilo=gratis') && pagina.url().includes('da=BRI') && pagina.url().includes('a=STN'), `indirizzo con la tratta (${pagina.url()})`);
+
+      // A Gratis sul posto: niente grafico, lucchetto e Passa a Premium, 3 mesi.
+      await pagina.locator('[role="radio"][data-profilo-scegli="gratis"]').click();
+      await pagina.waitForFunction(() => document.documentElement.dataset.profilo === 'gratis');
+      await pagina.waitForTimeout(400);
+      controlla(await pagina.locator(grafici).count() === 0, 'storico in Gratis: nessun grafico in «Quando comprare»');
+      controlla(await visibili(pagina, '#quando-comprare a[data-conta="premium-passa"]') === 1, 'storico in Gratis: «Passa a Premium»');
+      const colonneGratis = await pagina.locator('[data-colonne] .colonna').count();
+      controlla(colonneGratis >= 12 && colonneGratis <= 14, `storico in Gratis: 3 mesi di weekend (${colonneGratis})`);
+      controlla(await visibili(pagina, '.storico-oltre') === 1, 'storico in Gratis: le colonne grigie col lucchetto');
+      controlla(await visibili(pagina, '#un-volo svg[role="img"]') === 1, 'storico in Gratis: «Un volo alla volta» resta');
+
+      // «Guarda com'è Premium» riaccende Premium sul posto.
+      await pagina.locator('#quando-comprare a', { hasText: "Guarda com'è Premium" }).click();
+      await pagina.waitForSelector(grafici, { timeout: 15000 }).catch(() => {});
+      controlla(await visibili(pagina, grafici) > 0, '«Guarda com\'è Premium» mostra il grafico sul posto');
+
+      // Ritorno e un'altra data: la linea cambia senza errori.
+      await pagina.locator('label.segmento', { hasText: 'Ritorno' }).click();
+      await pagina.waitForFunction(() => document.querySelector('[data-titolo]')?.textContent.startsWith('Londra'), null, { timeout: 5000 }).catch(() => {});
+      controlla(pagina.url().includes('dir=ritorno'), `l'indirizzo dice il ritorno (${pagina.url()})`);
+      controlla((await pagina.locator('[data-titolo]').textContent()).startsWith('Londra → Bari'), 'col Ritorno la tratta è Londra → Bari');
+      const date = await pagina.locator('#s-data option').count();
+      if (date > 1) await pagina.locator('#s-data').selectOption({ index: date - 1 });
+      controlla(await visibili(pagina, '#un-volo svg[role="img"]') === 1, 'un\'altra data ridisegna la linea');
+      controlla(errori.length === 0, `storico: nessun errore in console ${errori.join(' | ')}`);
+      await contesto.close();
+    }
+
+    // 12 · Storico aperto in Gratis: nessun grafico in «Quando comprare» fin dall'apertura.
+    {
+      const { contesto, pagina, errori } = await apri(browser);
+      await pagina.goto(`${BASE}/storico/?da=BRI&a=STN`);
+      await pagina.waitForSelector('[data-colonne] .colonna', { timeout: 15000 });
+      controlla(await pagina.locator('#quando-comprare svg[role="img"]').count() === 0, 'storico aperto in Gratis: nessun svg[role=img] in «Quando comprare»');
+      controlla(await pagina.locator('[data-titolo]').textContent().then(t => t.startsWith('Bari → Londra')), 'la tratta dall\'indirizzo');
+      controlla(errori.length === 0, `storico Gratis: nessun errore in console ${errori.join(' | ')}`);
       await contesto.close();
     }
 

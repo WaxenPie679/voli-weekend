@@ -79,7 +79,7 @@ export function chiaveVolo({ o, d, va, ri }) {
 }
 
 // Kiwi riempie «Da» e «A» solo con città e paese nell'indirizzo, non con i codici IATA.
-const CITTA_DI_PARTENZA = { BRI: 'Bari', BDS: 'Brindisi', MXP: 'Milano', BGY: 'Bergamo', FCO: 'Roma', CIA: 'Roma' };
+export const CITTA_DI_PARTENZA = { BRI: 'Bari', BDS: 'Brindisi', MXP: 'Milano', BGY: 'Bergamo', FCO: 'Roma', CIA: 'Roma' };
 
 // «Reggio Calabria» → 'reggio-calabria', «Málaga» → 'malaga', «L'Aquila» → 'l-aquila'.
 const slug = testo =>

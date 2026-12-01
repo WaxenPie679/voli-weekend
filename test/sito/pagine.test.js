@@ -14,6 +14,7 @@ import { pagina as bacino, pagine as bacini } from '../../sito/pagine/bacino.js'
 import { pagina as premium } from '../../sito/pagine/premium.js';
 import { pagine as servizio } from '../../sito/pagine/servizio.js';
 import { pagina as errore } from '../../sito/pagine/errore.js';
+import { pagina as storico } from '../../sito/pagine/storico.js';
 import { striscia } from '../../sito/parti/striscia.js';
 import { delGiorno } from '../../sito/parti/del-giorno.js';
 
@@ -488,8 +489,8 @@ test('404: «Questa pagina non c\'è», collegamenti ai bacini, non indicizzata'
 });
 
 test('tutte le pagine: solo collegamenti interni a pagine che esistono', () => {
-  const esistenti = new Set(['/', '/puglia/', '/milano-bergamo/', '/roma/', '/premium/', '/come-funziona/', '/domande/', '/privacy/', '/note-legali/']);
-  const tutte = [home(ctx), ...bacini(ctx), premium(ctx), ...servizio(ctx), errore(ctx)];
+  const esistenti = new Set(['/', '/puglia/', '/milano-bergamo/', '/roma/', '/premium/', '/storico/', '/come-funziona/', '/domande/', '/privacy/', '/note-legali/']);
+  const tutte = [home(ctx), ...bacini(ctx), premium(ctx), storico(ctx), ...servizio(ctx), errore(ctx)];
   for (const p of tutte) {
     for (const [, href] of p.html.matchAll(/<a [^>]*href="(\/[^"?#]*)/g)) {
       assert.ok(esistenti.has(href), `${p.percorso} punta a ${href}`);
@@ -498,7 +499,7 @@ test('tutte le pagine: solo collegamenti interni a pagine che esistono', () => {
 });
 
 test('nessuna pagina mostra [object Object]', () => {
-  for (const p of [home(ctx), ...bacini(ctx), premium(ctx), ...servizio(ctx), errore(ctx)]) {
+  for (const p of [home(ctx), ...bacini(ctx), premium(ctx), storico(ctx), ...servizio(ctx), errore(ctx)]) {
     assert.ok(!p.html.includes('[object'), p.percorso);
   }
 });
@@ -615,7 +616,7 @@ test('riquadro Premium invariato', () => {
 // ---------- Profilo Gratis / Premium d'esempio ----------
 
 const STRISCIA_PROFILO = "Stai guardando Premium d'esempio, con i dati veri. Premium non è ancora in vendita.";
-const tutteLePagine = c => [home(c), ...bacini(c), premium(c), ...servizio(c), errore(c)];
+const tutteLePagine = c => [home(c), ...bacini(c), premium(c), storico(c), ...servizio(c), errore(c)];
 
 test('profilo: con PROFILO_ESEMPIO ogni pagina ha l\'interruttore (radiogroup con due radio), la striscia e profilo.js', () => {
   for (const p of tutteLePagine({ ...ctx, profiloEsempio: true })) {
@@ -672,7 +673,7 @@ test('profilo: la mappa degli import versiona ogni modulo del browser, prima di 
   const mappa = html.match(/<script type="importmap">([\s\S]*?)<\/script>/)?.[1];
   assert.ok(mappa, 'manca la mappa degli import');
   const { imports } = JSON.parse(mappa);
-  for (const f of ['esplora', 'profilo', 'profilo-logica', 'premium-dati', 'biglietto-html', 'logica', 'formati', 'html', 'conta']) {
+  for (const f of ['esplora', 'profilo', 'profilo-logica', 'premium-dati', 'biglietto-html', 'logica', 'formati', 'html', 'conta', 'storico', 'storico-logica']) {
     assert.match(imports[`/js/${f}.js`] ?? '', new RegExp(`^/js/${f}\\.js\\?v=[0-9a-f]{10}$`), f);
   }
   assert.ok(html.indexOf('type="importmap"') < html.indexOf('<script type="module"'), 'la mappa deve venire prima');
@@ -721,4 +722,55 @@ test('profilo: le pagine con dati Premium lo dicono (esploratore), le altre no',
   const c = { ...ctx, profiloEsempio: true };
   assert.ok(home(c).html.includes('class="esploratore"'));
   for (const p of [premium(c), ...servizio(c), errore(c)]) assert.ok(!p.html.includes('class="esploratore"') && !p.html.includes('data-usa-premium'), p.percorso);
+});
+
+// ---------- Storico prezzi ----------
+
+const sezioneDi = (html, id) => html.match(new RegExp(`<section [^>]*id="${id}"[\\s\\S]*?<!-- /${id} -->`))?.[0];
+
+test('storico: H1, le tre sezioni e i testi di stato', () => {
+  const p = storico({ ...ctx, profiloEsempio: true });
+  assert.equal(p.percorso, '/storico/');
+  const testo = leggibile(p.html);
+  assert.ok(p.html.includes('<h1>Storico dei prezzi dei voli del weekend</h1>'));
+  for (const t of ['Quando comprare', 'Un volo alla volta', 'Quando partire', 'Da dove parti', 'Dove vuoi andare', 'Andata', 'Ritorno', 'Data di partenza',
+    'Carico i prezzi…', 'Lo storico adesso non si carica. Riprova tra un minuto.', 'Lo storico di questo bacino parte stanotte.']) {
+    assert.ok(testo.includes(t), `manca «${t}»`);
+  }
+  for (const id of ['quando-comprare', 'un-volo', 'quando-partire']) assert.ok(sezioneDi(p.html, id), `manca la sezione ${id}`);
+  assert.match(p.html, /<script type="module" src="\/js\/storico\.js\?v=[0-9a-f]{10}" defer><\/script>/);
+  assert.ok(p.html.includes('data-usa-premium'), 'profilo.js deve caricare i dati Premium');
+});
+
+test('storico: in Gratis «Quando comprare» ha solo il lucchetto, «Passa a Premium» e «Guarda com\'è Premium», nessun grafico', () => {
+  const p = storico({ ...ctx, profiloEsempio: true });
+  const sezione = sezioneDi(p.html, 'quando-comprare');
+  const gratis = sezione.match(/<div class="[^"]*se-gratis[\s\S]*?<!-- \/gratis -->/)?.[0];
+  assert.ok(gratis, 'manca la parte Gratis');
+  // L'unico disegno è l'icona del lucchetto: nessun grafico, né vero né d'esempio, e nessuna immagine.
+  assert.equal(gratis.replace(/<svg class="lucchetto__icona"[\s\S]*?<\/svg>/g, '').includes('<svg'), false);
+  assert.ok(!sezione.replace(/<svg class="lucchetto__icona"[\s\S]*?<\/svg>/g, '').includes('<svg'), 'nessun grafico preparato');
+  assert.ok(!/<img/.test(sezione));
+  assert.ok(sezione.includes('class="lucchetto"'), 'il lucchetto Premium nel titolo');
+  assert.match(gratis, /<a class="bottone bottone--kiwi[^"]*" href="\/premium\/" data-conta="premium-passa">Passa a Premium<\/a>/);
+  assert.match(gratis, /data-profilo-scegli="premium" data-conta="profilo-premium">Guarda com&#39;è Premium, con i dati veri<\/a>/);
+  assert.ok(leggibile(gratis).includes('Con Premium ti diciamo quando comprare.'));
+  // Senza profilo d'esempio: lucchetto e Passa a Premium, niente «Guarda com'è Premium».
+  const spento = sezioneDi(storico({ ...ctx, profiloEsempio: false }).html, 'quando-comprare');
+  assert.ok(spento.includes('data-conta="premium-passa"'));
+  assert.ok(!leggibile(spento).includes("Guarda com'è Premium"));
+});
+
+test('storico: «Quando partire» dice i 3 mesi e il lucchetto dei 12 mesi', () => {
+  const sezione = leggibile(sezioneDi(storico({ ...ctx, profiloEsempio: true }).html, 'quando-partire'));
+  assert.ok(sezione.includes('Andata e ritorno con i prezzi di oggi, weekend per weekend, per i prossimi 3 mesi.'));
+  assert.ok(sezione.includes('Vuoi vedere fino a 12 mesi? È in Premium.'));
+});
+
+test('storico: nel menu e nel piede; il biglietto aperto porta allo storico della sua tratta', () => {
+  assert.match(intestazione({ percorso: '/storico/' }), /<a href="\/storico\/" aria-current="page">Storico prezzi<\/a>/);
+  assert.ok(piede().includes('<a href="/storico/">Storico prezzi</a>'));
+  assert.ok(biglietto(volo, { adesso }).includes('href="/storico/?da=BRI&amp;a=BVA"'));
+  assert.ok(leggibile(servizio(ctx)[0].html).includes('href="/storico/"'), 'Come funziona rimanda allo storico');
+  assert.ok(!servizio(ctx)[0].html.includes('Presto qui si vedrà'));
 });

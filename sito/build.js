@@ -11,6 +11,7 @@ import { TITOLARE, puoPubblicare } from './titolare.js';
 import { pagina as home } from './pagine/home.js';
 import { pagine as bacini } from './pagine/bacino.js';
 import { pagina as premium } from './pagine/premium.js';
+import { pagina as paginaStorico } from './pagine/storico.js';
 import { pagine as servizio } from './pagine/servizio.js';
 import { pagina as errore } from './pagine/errore.js';
 
@@ -155,7 +156,7 @@ export async function prepara({ cartella, out = join(QUI, 'dist'), adesso = new 
   if (profiloEsempio) for (const [nome, f] of Object.entries(storico.premium)) if (!f) avvisi.push(`File Premium «${nome}» mancante.`);
 
   const ctx = { voli, bacini: stati, adesso, profiloEsempio };
-  const pagine = [home(ctx), ...bacini(ctx), premium(ctx), ...servizio(ctx), errore(ctx)];
+  const pagine = [home(ctx), ...bacini(ctx), premium(ctx), paginaStorico(ctx), ...servizio(ctx), errore(ctx)];
 
   const fuori = await controllaUscita(resolve(out));
   await rm(fuori, { recursive: true, force: true });

@@ -18,7 +18,9 @@ export function leggiProfilo(search, salvato) {
 
 const giorniUTC = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400e3;
 
-function consiglioDiTratta(voce, settimane) {
+// Il consiglio per una tratta e una compagnia (voce: { rise, motivo, giorni }) a `settimane` dalla partenza.
+// Lo usa anche lo storico (storico-logica.js), per dire le stesse frasi riferite alla tratta.
+export function consiglioDiTratta(voce, settimane) {
   if (!voce) return null;
   if (voce.rise != null) {
     return settimane <= voce.rise

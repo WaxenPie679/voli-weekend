@@ -21,7 +21,7 @@ function cartelle() {
 test('prepara scrive pagine, voli.json, sitemap, robots e _headers', async () => {
   const { dati, out } = cartelle();
   const r = await prepara({ cartella: dati, out, adesso: ADESSO, privato: false });
-  assert.equal(r.pagine, 10);
+  assert.equal(r.pagine, 11);
   assert.ok(!existsSync(join(out, '_worker.js')));
   for (const f of ['index.html', 'puglia/index.html', 'premium/index.html', 'privacy/index.html', '404.html', 'css/sito.css', 'js/formati.js', 'caratteri/gabarito.woff2', 'img/favicon.svg'])
     assert.ok(existsSync(join(out, f)), f);
@@ -117,7 +117,7 @@ test('il contatore conosce tutte le pagine scritte da prepara', async () => {
   await prepara({ cartella: dati, out, adesso: ADESSO });
   const pagine = readFileSync(join(out, '_headers'), 'utf8').split('\n')
     .filter(r => r.startsWith('/') && !r.includes('*') && !['/voli.json', '/premium.json', '/sitemap.xml', '/robots.txt'].includes(r));
-  assert.equal(pagine.length, 10);
+  assert.equal(pagine.length, 11);
   for (const p of pagine) assert.ok(PERCORSI.includes(p), p);
 });
 

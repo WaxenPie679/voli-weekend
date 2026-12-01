@@ -13,6 +13,7 @@ export function piede({ affiliato = '' } = {}) {
     <p class="piede__marchio"><img src="/img/dovai-carta.svg" alt="DoVai" width="92" height="34"> <span>Quando parti, DoVai?</span></p>
     <nav class="piede__menu" aria-label="Pagine del sito">
       <a href="/come-funziona/">Come funziona</a>
+      <a href="/storico/">Storico prezzi</a>
       <a href="/domande/">Domande frequenti</a>
       <a href="/premium/" data-conta="premium-menu">Premium</a>
     </nav>

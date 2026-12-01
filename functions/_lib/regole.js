@@ -10,7 +10,7 @@ export const EVENTI = Object.freeze([
 
 // Le pagine scritte da sito/build.js (un test controlla che non ne manchi nessuna).
 export const PERCORSI = Object.freeze([
-  '/', '/puglia/', '/milano-bergamo/', '/roma/', '/premium/',
+  '/', '/puglia/', '/milano-bergamo/', '/roma/', '/premium/', '/storico/',
   '/come-funziona/', '/domande/', '/privacy/', '/note-legali/', '/404.html',
 ]);
 
