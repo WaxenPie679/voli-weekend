@@ -1,8 +1,8 @@
 // Il biglietto di un volo, chiuso e aperto. Stesso HTML nella preparazione (Node) e nel browser.
 // Importa solo moduli puri (formati, html, profilo-logica): niente configurazione, il codice affiliato arriva come argomento.
-import { giornoBreve, ora, permanenza, visto, prezzo, linkKiwi } from './formati.js';
-import { h, grezzo, lucchetto } from './html.js';
-import { consiglio, vistoNotte } from './profilo-logica.js';
+import { giornoBreve, ora, permanenza, prezzo, linkKiwi } from './formati.js';
+import { h, grezzo } from './html.js';
+import { consiglio } from './profilo-logica.js';
 
 // Città di partenza per la tratta (i biglietti dicono la città, non l'aeroporto).
 const CITTA_PARTENZA = {
@@ -42,22 +42,12 @@ function notaKiwi(affiliato) {
   return h`<p class="nota-kiwi">Con Kiwi sostieni DoVai · link affiliato</p>`;
 }
 
-function compraOAspetta() {
-  return h`<a class="premium-chiuso" href="/premium/" data-conta="premium-lucchetto">Compra o aspetta? ${grezzo(lucchetto('Premium'))}</a>`;
-}
-
-// Nel profilo Premium d'esempio il lucchetto lascia il posto al consiglio per la tratta (profilo-logica.js).
-// Senza dati per nessuna delle due tratte non si scrive niente: mai un consiglio inventato.
+// Nel profilo Premium d'esempio il consiglio per la tratta (profilo-logica.js). Si scrive solo un consiglio vero:
+// senza dati, o se il consiglio deve ancora arrivare («attesa»), il biglietto non dice niente (audit UX 02/12/2026).
 function rigaConsiglio(v, consigli, adesso) {
   const c = consiglio(v, consigli, adesso);
-  if (!c) return '';
+  if (!c || c.tipo === 'attesa') return '';
   return h`<p class="consiglio consiglio--${c.tipo}"><span class="etichetta-premium">Premium</span> ${c.testo}</p>`;
-}
-
-// I voli dei file notturni hanno solo il giorno: «visto stanotte» o «visto il 3 dic», mai un'ora.
-function testoVisto(v, adesso) {
-  if (v.fonte === 'notte') return v.visto ? vistoNotte(v, adesso) : '';
-  return visto(v.visto, adesso);
 }
 
 function tappa(etichetta, [partenza, arrivo], cia) {
@@ -77,8 +67,8 @@ function daSapere(v) {
 }
 
 // Senza codice affiliato si tolgono le parti sulla commissione: oggi non sarebbero vere.
-function perche(v, vistoTesto, affiliato) {
-  const quale = vistoTesto ? `quello della compagnia, ${vistoTesto}` : 'quello della compagnia';
+function perche(v, affiliato) {
+  const quale = 'quello della compagnia';
   const testo = affiliato
     ? `Il prezzo che vedi qui è ${quale}. Su Kiwi può essere di qualche euro diverso: lì paghi il prezzo che vedi su Kiwi, e DoVai riceve una piccola commissione che lo tiene gratis. Su ${v.cia} prenoti direttamente, e a noi va bene lo stesso. Scegli tu.`
     : `Il prezzo che vedi qui è ${quale}. Su Kiwi può essere di qualche euro diverso: lì paghi il prezzo che vedi su Kiwi. Su ${v.cia} prenoti direttamente. Scegli tu.`;
@@ -101,8 +91,7 @@ function altreDate(v, altre) {
 function matriceAltro(v, altre, nelloStorico) {
   const date = altreDate(v, altre);
   if (nelloStorico && !date) return '';
-  const link = nelloStorico ? '' : h`<a class="ricevilo" href="#te-lo-scriviamo">Ricevilo prima la prossima volta</a>
-          <a class="ricevilo" href="/storico/?da=${v.o}&amp;a=${v.d}">Storico prezzi</a>`;
+  const link = nelloStorico ? '' : h`<a class="ricevilo" href="/storico/?da=${v.o}&amp;a=${v.d}">Storico prezzi di questa tratta</a>`;
   return h`<div class="matrice__altro">
           ${grezzo(date)}
           ${grezzo(link)}
@@ -132,13 +121,13 @@ function compagnia(v, classe, testo) {
 // volo: { k, o, d, citta, va, ri, cia, p, url, visto, resta }
 // opzioni: adesso (Date), aperto (biglietto già aperto), affiliato (codice Kiwi), altre (altri voli per la stessa città),
 // tabellone (il prezzo a rulli: solo il primo biglietto, al primo disegno nel browser),
-// consigli (solo nel profilo Premium d'esempio: i consigli di premium.json; senza, il lucchetto «Compra o aspetta?»),
-// nelloStorico (aperto dentro /storico/: niente «Ricevilo prima», la cui ancora lì non c'è, né «Storico prezzi», che è la stessa pagina)
+// consigli (solo nel profilo Premium d'esempio: i consigli di premium.json; in Gratis il biglietto non ne parla),
+// nelloStorico (aperto dentro /storico/: niente «Storico prezzi di questa tratta», che è la stessa pagina)
 export function biglietto(volo, { adesso, aperto = false, affiliato = '', altre = [], tabellone: rulli = false, consigli, nelloStorico = false } = {}) {
   const v = volo;
   const oggi = adesso ?? new Date();
-  const vistoTesto = testoVisto(v, oggi);
-  const premium = consigli ? rigaConsiglio(v, consigli, oggi) : compraOAspetta();
+  // Gratis: nessun invito a Premium sul biglietto (uno solo, nel riquadro dopo la lista). Premium: il consiglio vero.
+  const premium = consigli ? rigaConsiglio(v, consigli, oggi) : '';
   const idTitolo = `t-${v.k}`;
   return h`<article class="biglietto" data-k="${v.k}"${grezzo(v.tipo ? h` data-tipo="${v.tipo}"` : '')} aria-labelledby="${idTitolo}">
   <details class="biglietto__dettagli"${grezzo(aperto ? ' open' : '')}>
@@ -147,7 +136,7 @@ export function biglietto(volo, { adesso, aperto = false, affiliato = '', altre 
       <span class="bollino">${grezzo(rulli ? tabellone(v.p) : h`${prezzo(v.p)}`)}</span>
       <span class="biglietto__quando dato">${grezzo(quando(v))}</span>
       <span class="biglietto__resta">${permanenza(v.resta, v.citta)}</span>
-      <span class="biglietto__note"><span>solo zaino</span><span>${v.cia}</span>${grezzo(vistoTesto ? h`<span class="biglietto__visto">${vistoTesto}</span>` : '')}</span>
+      <span class="biglietto__note"><span>solo zaino</span><span>${v.cia}</span></span>
       <span class="biglietto__apri" aria-hidden="true"><span class="biglietto__apri-testo">Dettagli</span><svg viewBox="0 0 16 16" width="16" height="16" focusable="false"><path d="M4 6l4 4 4-4"/></svg></span>
     </summary>
     <div class="biglietto__aperto">
@@ -163,7 +152,7 @@ export function biglietto(volo, { adesso, aperto = false, affiliato = '', altre 
           ${grezzo(compagnia(v, 'bottone bottone--contorno', `Vedi su ${v.cia}`))}
         </div>
         ${grezzo(notaKiwi(affiliato))}
-        ${grezzo(perche(v, vistoTesto, affiliato))}
+        ${grezzo(perche(v, affiliato))}
         ${grezzo(premium)}
         ${grezzo(matriceAltro(v, altre, nelloStorico))}
       </div>

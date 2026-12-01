@@ -16,16 +16,16 @@ const pag = (pagina, classe = '') => h`<section class="sezione"><div class="cont
 
 function comeFunziona({ affiliato }) {
   const gratis = affiliato
-    ? h`<p>Accanto a ogni volo ci sono due bottoni: <strong>la compagnia</strong> e <strong>Kiwi</strong>. Il prezzo che mostriamo è quello della compagnia. Se prenoti su Kiwi dal nostro link, Kiwi ci dà una piccola commissione: è quello che tiene DoVai gratis. Su Kiwi il prezzo può essere di qualche euro diverso, e paghi quello che vedi lì; noi non aggiungiamo nulla. Preferisci la compagnia? Va benissimo lo stesso. Più avanti ci sarà anche <strong>Premium</strong>, a 3 € al mese, per chi vuole sapere quando comprare.</p>`
-    : h`<p>Accanto a ogni volo ci sono due bottoni: <strong>la compagnia</strong> e <strong>Kiwi</strong>. Il prezzo che mostriamo è quello della compagnia. Su Kiwi il prezzo può essere di qualche euro diverso, e paghi quello che vedi lì; noi non aggiungiamo nulla. Preferisci la compagnia? Va benissimo lo stesso. Più avanti ci sarà anche <strong>Premium</strong>, a 3 € al mese, per chi vuole sapere quando comprare.</p>`;
+    ? h`<p>Accanto a ogni volo ci sono due bottoni: <strong>la compagnia</strong> e <strong>Kiwi</strong>. Il prezzo che mostriamo è quello della compagnia. Se prenoti su Kiwi dal nostro link, Kiwi ci dà una piccola commissione: è quello che tiene DoVai gratis. Su Kiwi il prezzo può essere di qualche euro diverso, e paghi quello che vedi lì; noi non aggiungiamo nulla. Preferisci la compagnia? Va benissimo lo stesso.</p>`
+    : h`<p>Accanto a ogni volo ci sono due bottoni: <strong>la compagnia</strong> e <strong>Kiwi</strong>. Il prezzo che mostriamo è quello della compagnia. Su Kiwi il prezzo può essere di qualche euro diverso, e paghi quello che vedi lì; noi non aggiungiamo nulla. Preferisci la compagnia? Va benissimo lo stesso.</p>`;
   const corpo = [
-    sezione('Cosa trovi qui', h`<p>Voli andata e ritorno per il weekend da Bari, Brindisi, Milano, Bergamo e Roma. <strong>Weekend</strong>: parti venerdì dopo le 18:00 o sabato, torni domenica. <strong>Weekend lungo</strong>: parti da giovedì, torni entro lunedì; arriverà con Premium.</p>`),
-    sezione('Da dove vengono i prezzi', h`<p>Controlliamo i prezzi ogni giorno sui siti delle compagnie aeree. Accanto a ogni prezzo scriviamo l'ora in cui l'abbiamo visto: <strong>visto alle 9:30</strong>. Dopo quell'ora il prezzo può cambiare, perché lo decide la compagnia.</p>`),
+    sezione('Cosa trovi qui', h`<p>Voli andata e ritorno per il weekend da Bari, Brindisi, Milano, Bergamo e Roma. <strong>Weekend</strong>: parti venerdì dopo le 18:00 o sabato, torni domenica. <strong>Weekend lungo</strong>: parti da giovedì, torni entro lunedì (con <a href="/premium/">Premium</a>).</p>`),
+    sezione('Da dove vengono i prezzi', h`<p>Controlliamo i prezzi più volte al giorno direttamente sui siti delle compagnie aeree. Il prezzo lo decide la compagnia e può cambiare in qualsiasi momento: quello definitivo è sempre quello che vedi al momento della prenotazione.</p>`),
     sezione('Cosa è incluso nel prezzo', h`<p>Andata e ritorno per una persona, <strong>solo zaino</strong>. Se il bagaglio è incluso lo scriviamo. Non aggiungiamo niente di nostro.</p>`),
-    sezione('Lo storico', h`<p>Ogni giorno segniamo il prezzo di ogni tratta e lo teniamo. Nello <a href="/storico/">storico dei prezzi</a> vedi come si muove nel tempo e quale weekend costa meno.</p>`),
+    sezione('Lo storico', h`<p>Ogni giorno registriamo il prezzo di ogni tratta. Nello <a href="/storico/">storico dei prezzi</a> vedi quale weekend costa meno e come si muove il prezzo prima della partenza.</p>`),
     sezione(affiliato ? 'Come restiamo gratis' : 'Kiwi e la compagnia', gratis),
     sezione('Cosa non facciamo', h`<p>Non vendiamo biglietti: prenoti sul sito della compagnia o del partner. Non usiamo cookie per seguirti e non vendiamo la tua email a nessuno.</p>`),
-    sezione('Chi siamo', h`<p>DoVai è un progetto italiano nato da chi parte nel weekend e si era stancato di controllare i prezzi ogni sera. Per qualsiasi cosa: <strong>${mail}</strong>.</p><p>Il team di DoVai</p>`),
+    sezione('Chi siamo', h`<p>DoVai è un progetto italiano nato da chi parte nel weekend e si era stancato di controllare i prezzi ogni sera. Per qualsiasi cosa: <strong>${mail}</strong>.</p>`),
   ];
   return {
     percorso: '/come-funziona/',
@@ -47,19 +47,17 @@ function comeFunziona({ affiliato }) {
 function domande({ affiliato }) {
   const lista = [
     ['È davvero gratis?', affiliato
-      ? 'Sì. Guadagniamo una piccola commissione quando prenoti su Kiwi dai nostri link. Premium, quando arriverà, sarà a pagamento: 3 € al mese o 30 € l\'anno.'
-      : 'Sì. Premium, quando arriverà, sarà a pagamento: 3 € al mese o 30 € l\'anno.'],
-    ['Il prezzo che vedo è quello che pago?', "È il prezzo che abbiamo visto all'ora indicata, andata e ritorno per una persona, solo zaino. Le compagnie lo cambiano spesso: se nel frattempo è salito, lo vedi sul sito dove prenoti."],
+      ? 'Sì. Guadagniamo una piccola commissione quando prenoti su Kiwi dai nostri link. Premium, con le funzioni in più, costa 3 € al mese o 30 € l\'anno.'
+      : 'Sì, la ricerca dei voli è gratis. Premium, con le funzioni in più, costa 3 € al mese o 30 € l\'anno.'],
+    ['Il prezzo che vedo è quello che pago?', "È il prezzo della compagnia all'ultimo controllo, andata e ritorno per una persona, solo zaino. Le compagnie lo cambiano spesso: il prezzo definitivo è quello che vedi sul sito dove prenoti."],
     ['Perché scrivete «solo zaino»?', 'Perché le compagnie low cost fanno pagare a parte il trolley e la valigia. Preferiamo dirlo subito che fartelo scoprire al pagamento.'],
     ['Prenotate voi il volo?', 'No. Noi troviamo il volo, tu scegli dove prenotarlo: sul sito della compagnia o su Kiwi.'],
     ['Perché il prezzo su Kiwi è diverso?', affiliato
       ? 'Noi mostriamo il prezzo della compagnia. Su Kiwi il prezzo può essere diverso, di solito di pochi euro. Se prenoti su Kiwi dal nostro link sostieni DoVai; se prenoti sulla compagnia paghi il suo prezzo. Ti lasciamo i due bottoni apposta: scegli tu.'
       : 'Noi mostriamo il prezzo della compagnia. Su Kiwi il prezzo può essere diverso, di solito di pochi euro. Su Kiwi paghi il prezzo che vedi su Kiwi, sulla compagnia paghi il suo. Ti lasciamo i due bottoni apposta: scegli tu.'],
-    ['Che differenza c\'è tra Weekend e Weekend lungo?', 'Weekend: parti venerdì dopo le 18:00 o sabato e torni domenica, senza ferie. Weekend lungo: parti da giovedì e torni entro lunedì; arriverà con Premium.'],
+    ['Che differenza c\'è tra Weekend e Weekend lungo?', 'Weekend: parti venerdì dopo le 18:00 o sabato e torni domenica. Weekend lungo: parti da giovedì e torni entro lunedì; è incluso in Premium.'],
     ['Da quali aeroporti partite?', 'Bari, Brindisi, Milano Malpensa, Bergamo Orio al Serio, Roma Fiumicino e Roma Ciampino. Ne aggiungeremo altri.'],
-    ['Come funzionerà il canale WhatsApp?', 'Il canale sta per aprire.'],
-    ['Quando arriva il riassunto email?', 'Non c\'è ancora: arriverà presto.'],
-    ["Cos'è Premium?", "Ti dice quando comprare: compra o aspetta per ogni volo, il grafico dei prezzi prima della partenza, le tratte seguite e 12 mesi di weekend. Non è ancora attivo: se vuoi, ti avvisiamo quando parte."],
+    ["Cos'è Premium?", "Tutto quello che c'è in Gratis, più il momento giusto per comprare: il consiglio compra o aspetta per ogni volo, il grafico dei prezzi prima della partenza, il weekend lungo e 12 mesi di weekend invece di 3."],
     ['Usate cookie?', 'Nessun cookie per seguirti o per la pubblicità. Contiamo le visite in modo anonimo, senza sapere chi sei.'],
     ['Ho trovato un errore', `Grazie: scrivici a ${EMAIL} e lo correggiamo.`],
   ];
@@ -72,7 +70,7 @@ function domande({ affiliato }) {
   return {
     percorso: '/domande/',
     titolo: 'Domande frequenti · DoVai',
-    descrizione: 'Prezzi, bagaglio, canale WhatsApp, email e Premium: le risposte in breve.',
+    descrizione: 'Prezzi, bagaglio, prenotazione e Premium: le risposte in breve.',
     corpo: h`${grezzo(apertura({ titolo: 'Domande frequenti' }))}${grezzo(pag(voci.join('')))}`,
     extra: `<script type="application/ld+json">${strutturati}</script>`,
   };

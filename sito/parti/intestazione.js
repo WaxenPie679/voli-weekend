@@ -26,13 +26,13 @@ const AVVIO_AEREO = `<script>try{var d=document.documentElement;if(!sessionStora
 // localStorage può lanciare un'eccezione (Safari privato, dati bloccati): allora conta solo l'indirizzo.
 const AVVIO_PROFILO = `<script>try{var d=document.documentElement,q=new URLSearchParams(location.search).get('profilo'),s=null;try{s=localStorage.getItem('dovai-profilo')}catch(e){}d.dataset.profilo=q==='premium'||q==='gratis'?q:(s==='premium'?'premium':'gratis');d.classList.add('con-profilo')}catch(e){}</script>`;
 
-export const STRISCIA_PROFILO = "Stai guardando Premium d'esempio, con i dati veri. Premium non è ancora in vendita.";
+export const STRISCIA_PROFILO = 'Anteprima di Premium, con i dati reali.';
 
 // L'interruttore a due voci, con l'aspetto dei segmenti dei filtri. Lo fa funzionare profilo.js
 // (aria-checked, frecce, salvataggio); il CSS lo colora già da data-profilo.
 const INTERRUTTORE = h`<div class="profilo se-js" role="radiogroup" aria-label="Profilo del sito">
       <button class="profilo__voce" type="button" role="radio" aria-checked="true" data-profilo-scegli="gratis">Gratis</button>
-      <button class="profilo__voce" type="button" role="radio" aria-checked="false" tabindex="-1" data-profilo-scegli="premium">Premium · esempio</button>
+      <button class="profilo__voce" type="button" role="radio" aria-checked="false" tabindex="-1" data-profilo-scegli="premium">Premium</button>
     </div>`;
 
 // La striscia sotto la testata: in Premium dice che è un esempio; se i dati Premium non arrivano, profilo.js

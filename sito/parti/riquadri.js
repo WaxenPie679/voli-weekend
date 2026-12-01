@@ -25,7 +25,7 @@ export function riquadroCanale({ bacino } = {}) {
 </section>`;
 }
 
-export const GUARDA_PREMIUM = "Guarda com'è Premium, con i dati veri";
+export const GUARDA_PREMIUM = "Prova l'anteprima di Premium";
 
 // Il link che accende il profilo Premium d'esempio (solo con PROFILO_ESEMPIO). Si vede solo in Gratis e con
 // JavaScript (se-gratis, se-js): senza, il profilo non si accende e il link porterebbe a una pagina uguale.
@@ -36,7 +36,7 @@ export function riquadroPremium({ profilo = false } = {}) {
   return h`<section class="riquadro riquadro--premium" aria-labelledby="titolo-premium">
   <h2 id="titolo-premium">Premium · ti diciamo anche quando comprare</h2>
   <ul class="premium__lista">
-    <li><strong>Tratte seguite:</strong> scegli una tratta e delle date, ti avvisiamo quando il prezzo scende.</li>
+    <li><strong>12 mesi di weekend</strong> invece di 3, e il <strong>weekend lungo</strong> da giovedì a lunedì.</li>
     <li><strong>Compra o aspetta:</strong> per ogni volo ti diciamo se conviene adesso o se di solito scende.</li>
   </ul>
   <p class="premium__azione">

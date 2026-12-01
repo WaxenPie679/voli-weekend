@@ -1493,3 +1493,17 @@ html[data-profilo="premium"] .premium-chiuso { display: none; }
   .storico-oltre p:last-child { grid-column: 2; }
 }
 .storico-oltre .lucchetto { white-space: normal; }
+
+/* Premium in tre passi: cosa hai in più, confronto, piani (audit UX 02/12/2026). */
+.premium-passo { margin: 8px 0 12px; font-family: var(--font-titolo); font-weight: 800; font-size: clamp(1.25rem, 3.5vw, 1.5rem); }
+.premium-passo + .premium-piani { margin-top: 0; }
+.confronto { width: 100%; max-width: 640px; border-collapse: collapse; margin: 0 0 36px; background: var(--panna); border: 1px solid rgb(42 26 20 / .12); border-radius: 12px; overflow: hidden; font-size: .95rem; }
+.confronto th, .confronto td { padding: 12px 14px; text-align: left; border-bottom: 1px solid rgb(42 26 20 / .08); vertical-align: top; }
+.confronto tbody tr:last-child > * { border-bottom: 0; }
+.confronto thead th { font-family: var(--font-titolo); font-weight: 800; }
+.confronto th[scope="row"] { font-weight: 400; }
+.confronto td, .confronto thead th { width: 5.5rem; text-align: center; }
+.confronto thead th:last-child, .confronto td:last-child { background: rgb(227 241 211 / .6); }
+.confronto__si { font-weight: 700; color: var(--moro); }
+.confronto__no { color: var(--moro-chiaro); }
+@media (max-width: 480px) { .confronto th, .confronto td { padding: 10px 8px; } .confronto td, .confronto thead th { width: 4.5rem; } }

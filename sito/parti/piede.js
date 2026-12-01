@@ -17,8 +17,7 @@ export function piede({ affiliato = '' } = {}) {
       <a href="/domande/">Domande frequenti</a>
       <a href="/premium/" data-conta="premium-menu">Premium</a>
     </nav>
-    <p>${grezzo(affiliato ? KIWI_CON_COMMISSIONE : KIWI_SENZA_COMMISSIONE)}</p>
-    <p>Prezzi andata e ritorno per una persona, controllati all'ora indicata: sul sito della compagnia possono cambiare.</p>
+    <p>Prezzi andata e ritorno per una persona, solo bagaglio a mano, rilevati sui siti delle compagnie: possono cambiare. ${grezzo(affiliato ? KIWI_CON_COMMISSIONE : KIWI_SENZA_COMMISSIONE)}</p>
     <p class="piede__fondo">
       <span>Questo sito non usa cookie per seguirti.</span>
       <a href="/privacy/">Privacy</a>

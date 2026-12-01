@@ -4,7 +4,7 @@ import { filtri, mesiDeiVoli } from '../parti/filtri.js';
 import { riquadroCanale, riquadroPremium } from '../parti/riquadri.js';
 import { striscia } from '../parti/striscia.js';
 import { delGiorno } from '../parti/del-giorno.js';
-import { KIWI_AFFILIATO, PROFILO_ESEMPIO } from '../config.js';
+import { KIWI_AFFILIATO, PROFILO_ESEMPIO, MOSTRA_AVVISI } from '../config.js';
 import { documento, apertura, voliIniziali, riepilogo, elencoBiglietti, elencoMete, SCRIPT_ESPLORA, SCRIPT_AEREO } from './comune.js';
 
 const METE_IN_HOME = 12;
@@ -26,7 +26,7 @@ function metePiuBasse(bacini) {
 export function pagina({ voli, bacini, adesso, affiliato = KIWI_AFFILIATO, profiloEsempio = PROFILO_ESEMPIO }) {
   const iniziali = voliIniziali(voli);
   const mete = metePiuBasse(bacini);
-  const lista = elencoBiglietti({ voli: iniziali, tutti: voli, adesso, affiliato, riquadro: riquadroCanale(), dopo: CANALE_DOPO, pagina: '/' });
+  const lista = elencoBiglietti({ voli: iniziali, tutti: voli, adesso, affiliato, riquadro: MOSTRA_AVVISI ? riquadroCanale() : '', dopo: CANALE_DOPO, pagina: '/' });
   const corpo = h`${grezzo(apertura({
     giorno: delGiorno(iniziali[0] ?? voli[0], { adesso, affiliato, pagina: '/' }),
     titolo: 'I voli economici del weekend, controllati ogni giorno',

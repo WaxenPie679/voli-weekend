@@ -57,7 +57,7 @@ export function filtri({ bacino, mesi = [], riepilogo = '', profilo = false } = 
       <span class="segmento segmento--attivo${gratis}" aria-current="true">Weekend</span>
       <a class="segmento${gratis}" href="/premium/" data-conta="premium-lucchetto">${grezzo(lucchetto('Weekend lungo', { nascosto: ' (solo Premium)' }))}</a>${grezzo(profilo ? '\n      ' + SEGMENTI_PREMIUM : '')}
     </div>
-    <p class="filtri__spiega" id="f-tipo-spiega"${grezzo(profilo ? h` data-lungo="${SPIEGA_LUNGO}"` : '')}>Parti venerdì dopo le 18:00 o sabato, torni domenica. Niente ferie.</p>
+    <p class="filtri__spiega" id="f-tipo-spiega"${grezzo(profilo ? h` data-lungo="${SPIEGA_LUNGO}"` : '')}>Parti venerdì dopo le 18:00 o sabato, torni domenica.</p>
   </div>
   <div class="filtri__campo filtri__campo--prezzo">
     <label for="f-max">Fino a <output id="f-max-valore" for="f-max">${PREZZO_INIZIALE}</output> € a/r</label>

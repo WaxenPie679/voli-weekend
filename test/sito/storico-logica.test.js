@@ -99,6 +99,12 @@ const indice = {
 };
 const aeroporti = { puglia: ['BRI', 'BDS'], roma: ['FCO', 'CIA'] };
 
+test('scegliTratta: senza meta si apre la prima delle preferite che seguiamo (la più economica)', () => {
+  assert.equal(scegliTratta(indice, aeroporti, '', () => ['XXX', 'STN']).meta, 'STN');
+  assert.equal(scegliTratta(indice, aeroporti, '?da=BRI&a=XXX', () => ['STN']).meta, 'STN');
+  assert.equal(scegliTratta(indice, aeroporti, '?da=BRI&a=BUD', () => ['STN']).meta, 'BUD', 'la meta chiesta vince');
+});
+
 test('scegliTratta: dall\'indirizzo, altrimenti la prima tratta del bacino', () => {
   assert.deepEqual(scegliTratta(indice, aeroporti, '?da=BRI&a=STN'), { bacino: 'puglia', casa: 'BRI', meta: 'STN', ritorno: false });
   assert.deepEqual(scegliTratta(indice, aeroporti, '?da=STN&a=BRI'), { bacino: 'puglia', casa: 'BRI', meta: 'STN', ritorno: true });
@@ -228,11 +234,11 @@ test('scalaPercento: niente tacca in più per gli errori dei decimali ((0,1 + 0,
 });
 
 test('testoQuandoComprareRelativo', () => {
-  assert.equal(testoQuandoComprareRelativo(null), 'Il grafico arriva con la raccolta di stanotte.');
-  assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'x' }), 'Il grafico arriva con la raccolta di stanotte.');
+  assert.equal(testoQuandoComprareRelativo(null), 'Per questa tratta non ci sono ancora abbastanza settimane di prezzi per il grafico.');
+  assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'x' }), 'Per questa tratta non ci sono ancora abbastanza settimane di prezzi per il grafico.');
   assert.equal(testoQuandoComprareRelativo({ rise: 4, motivo: null, settimaneUtili: 9 }), 'Di solito il prezzo sale da circa 4 settimane prima della partenza: conviene comprare prima.');
-  assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'poche-settimane', settimaneUtili: 5 }), 'Il consiglio arriva tra circa 3 settimane.');
-  assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'poche-settimane', settimaneUtili: 7 }), 'Il consiglio arriva tra circa 1 settimana.');
+  assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'poche-settimane', settimaneUtili: 5 }), 'Il consiglio compare quando abbiamo almeno 8 settimane di prezzi per questa tratta.');
+  assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'poche-settimane', settimaneUtili: 7 }), 'Il consiglio compare quando abbiamo almeno 8 settimane di prezzi per questa tratta.');
   // Una salita nella settimana stessa della partenza (rise 0) non è «da circa 0 settimane».
   assert.equal(testoQuandoComprareRelativo({ rise: 0, motivo: null, settimaneUtili: 9 }), 'Di solito non sale prima della partenza.');
   assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'minimo-ora', settimaneUtili: 9 }), 'Di solito non sale prima della partenza.');

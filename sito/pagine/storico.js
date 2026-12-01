@@ -11,7 +11,7 @@ import { documento, apertura } from './comune.js';
 export const SCRIPT_STORICO = `<script type="module" src="/js/storico.js?v=${versione('js/storico.js')}" defer></script>`;
 
 // La stessa spiegazione dei filtri della home, per Weekend e Weekend lungo.
-const SPIEGA_WEEKEND = 'Parti venerdì dopo le 18:00 o sabato, torni domenica. Niente ferie.';
+const SPIEGA_WEEKEND = 'Parti venerdì dopo le 18:00 o sabato, torni domenica.';
 const SPIEGA_LUNGO = 'Parti da giovedì, torni entro lunedì.';
 
 function partenze() {
@@ -65,7 +65,7 @@ function comprarePremium() {
   </div>`;
 }
 
-// 1 · Quando comprare. In Gratis il riquadro col lucchetto; in Premium storico.js disegna nel pezzo [data-comprare].
+// 2 · Quando comprare. In Gratis il riquadro col lucchetto; in Premium storico.js disegna nel pezzo [data-comprare].
 function quandoComprare(profilo) {
   return h`<section class="storico-parte" id="quando-comprare" aria-labelledby="t-comprare">
   <h2 id="t-comprare">Quando comprare <span class="se-gratis">${grezzo(lucchetto('Premium', { nascosto: ' (solo Premium)' }))}</span>${grezzo(profilo ? ' <span class="etichetta-premium se-premium">Premium</span>' : '')}</h2>
@@ -81,11 +81,11 @@ function quandoComprare(profilo) {
 </section><!-- /quando-comprare -->`;
 }
 
-// 2 · Tracking volo singolo (gratis): la data di partenza e la linea del prezzo di quel volo.
+// 3 · Il prezzo di un volo nel tempo (gratis): la data di partenza e la linea del prezzo di quel volo.
 function unVolo() {
   return h`<section class="storico-parte" id="un-volo" aria-labelledby="t-volo">
-  <h2 id="t-volo">Tracking volo singolo</h2>
-  <p class="storico-parte__spiega">Scegli una data: vedi come è cambiato il prezzo di quel volo da quando lo seguiamo.</p>
+  <h2 id="t-volo">Il prezzo di un volo nel tempo</h2>
+  <p class="storico-parte__spiega">Scegli una data di partenza: vedi come è cambiato il prezzo di quel volo.</p>
   <div class="filtri__campo storico-data">
     <label for="s-data">Data di partenza</label>
     <select id="s-data"></select>
@@ -95,7 +95,7 @@ function unVolo() {
 </section><!-- /un-volo -->`;
 }
 
-// 3 · Quando partire: i weekend coi prezzi di oggi. 3 mesi in Gratis (poi colonne grigie col lucchetto), 12 in Premium.
+// 1 · Quando partire: i weekend coi prezzi di oggi. 3 mesi in Gratis (poi colonne grigie col lucchetto), 12 in Premium.
 function quandoPartire(profilo) {
   const tipo = profilo
     ? h`<div class="filtri__campo storico-tipo se-premium">
@@ -127,23 +127,22 @@ function quandoPartire(profilo) {
 export function pagina({ affiliato = KIWI_AFFILIATO, profiloEsempio = PROFILO_ESEMPIO } = {}) {
   const corpo = h`${grezzo(apertura({
     titolo: 'Storico dei prezzi dei voli del weekend',
-    sottotitolo: 'Ogni giorno segniamo il prezzo di ogni tratta. Qui vedi come cambia e quale weekend costa meno.',
-    extra: '<p class="storico-riga dato" data-riga></p>',
+    sottotitolo: 'Scegli una tratta: vedi quale weekend costa meno e come si muove il prezzo prima della partenza.',
   }))}
 <section class="sezione storico" data-usa-premium data-affiliato="${affiliato}">
   <div class="contenitore">
     ${grezzo(scelta())}
     <p class="storico-stato" data-stato="carico" role="status">Carico i prezzi…</p>
     <p class="storico-stato" data-stato="errore" hidden>Lo storico adesso non si carica. Riprova tra un minuto.</p>
-    <p class="storico-stato" data-stato="non-pronto" hidden>Lo storico di questo bacino parte stanotte.</p>
+    <p class="storico-stato" data-stato="non-pronto" hidden>Per questo aeroporto lo storico non è ancora disponibile.</p>
     <p class="storico-stato" data-stato="senza-tratte" hidden>Da questo aeroporto non seguiamo ancora nessuna tratta.</p>
     <noscript><p class="storico-stato">Per vedere lo storico serve JavaScript.</p></noscript>
     <div class="storico-tratta" data-tratta hidden>
       <p class="storico-avviso" data-avviso hidden></p>
       <p class="storico-tratta__titolo" data-titolo></p>
+      ${grezzo(quandoPartire(profiloEsempio))}
       ${grezzo(quandoComprare(profiloEsempio))}
       ${grezzo(unVolo())}
-      ${grezzo(quandoPartire(profiloEsempio))}
     </div>
   </div>
 </section>`;

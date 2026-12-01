@@ -27,6 +27,10 @@ export const PRIVATO = true;
 // Profilo Gratis / Premium d'esempio sul sito: la build scrive premium.json. Acceso finché il sito è privato.
 export const PROFILO_ESEMPIO = PRIVATO;
 
+// Riquadro «Ti scriviamo noi» (canale WhatsApp ed email) nella lista dei voli: spento finché i due canali
+// non esistono davvero (audit UX 02/12/2026: un riquadro che dice «sta per aprire» toglie fiducia).
+export const MOSTRA_AVVISI = false;
+
 export const KIWI_AFFILIATO = '';
 export const SITO = 'https://dovaivoli.it';
 export const EMAIL = 'info@dovaivoli.it';

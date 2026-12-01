@@ -11,7 +11,7 @@ import { giornoBreve, MESI, plurale, CITTA_DI_PARTENZA } from './formati.js';
 import { biglietto } from './biglietto-html.js';
 import { daPartire, fondiVoli } from './logica.js';
 import {
-  rigaStato, nomeTratta, cittaMeta, destinazioni, haTratta, scegliTratta, giorniSeguiti,
+  nomeTratta, cittaMeta, destinazioni, haTratta, scegliTratta, giorniSeguiti,
   weekendDaMostrare, piuEconomico, scale, priceDomain, stepPoints, upcomingDepartures,
   settimaneVisibili, testoQuandoComprareRelativo, testoSettimana, testoNessunaSettimana, testiInfo, introQuandoComprare,
   segmenti, segmentoIniziale,
@@ -22,8 +22,6 @@ const radice = document.documentElement;
 const pagina = document.querySelector('.storico');
 const NOMI = { ryanair: 'Ryanair', wizz: 'Wizz Air' };
 const nomeCia = c => NOMI[c] ?? c;
-// Sotto questi giorni un volo è «nuovo»: la nota dice che la linea si allunga.
-const VOLO_NUOVO = 28;
 const euro = n => `${Math.round(n)} €`;
 
 async function leggi(url) {
@@ -77,7 +75,6 @@ async function avvia() {
   const blocco = pagina.querySelector('[data-tratta]');
   const titolo = pagina.querySelector('[data-titolo]');
   const avviso = pagina.querySelector('[data-avviso]');
-  const riga = document.querySelector('[data-riga]');
   const sceltaDa = pagina.querySelector('#s-da');
   const sceltaA = pagina.querySelector('#s-a');
   const direzioni = [...pagina.querySelectorAll('input[name="dir"]')];
@@ -114,7 +111,9 @@ async function avvia() {
   }
   const aeroporti = Object.fromEntries((gratis.bacini ?? []).map(b => [b.slug, b.aeroporti]));
   const futuri = daPartire(gratis.voli ?? [], adesso);
-  let scelta = scegliTratta(indice, aeroporti, location.search);
+  // Senza meta nell'indirizzo si apre la meta più economica da quell'aeroporto (audit UX 02/12/2026), non la prima per nome.
+  const preferite = casa => [...futuri].filter(v => v.o === casa).sort((a, b) => a.p - b.p).map(v => v.d);
+  let scelta = scegliTratta(indice, aeroporti, location.search, preferite);
   // La Direzione in alto vale per tutta la pagina: Andata e ritorno (senza ?dir=), Andata (?dir=andata), Ritorno (?dir=ritorno).
   const vistaDa = search => (scelta.ritorno ? 'ritorno' : new URLSearchParams(search).get('dir') === 'andata' ? 'andata' : 'ar');
   let vista = vistaDa(location.search);
@@ -212,7 +211,7 @@ async function avvia() {
   function figura({ titolo, righe, consiglio, unita, chi, posto }) {
     const testa = titolo ? h`<figcaption class="storico-figura__titolo">${titolo}</figcaption>` : '';
     if (!Array.isArray(righe)) {
-      return { html: h`<figure class="storico-figura" data-figura>${grezzo(testa)}<p class="storico-nota">Il grafico arriva con la raccolta di stanotte.</p></figure>` };
+      return { html: h`<figure class="storico-figura" data-figura>${grezzo(testa)}<p class="storico-nota">Per questa tratta non ci sono ancora abbastanza settimane di prezzi per il grafico.</p></figure>` };
     }
     const lontana = settimaneVisibili(righe).filter(r => r[0] > 0).at(-1) ?? null;
     const t = testoSettimana(lontana, unita);
@@ -268,7 +267,7 @@ async function avvia() {
       const posto = affiancate ? (figure.clientWidth - 28) / 2 : figure.clientWidth;
       parti = conCampo.length
         ? compagnie.map(([cia, c]) => figura({ titolo: nomeCia(cia), righe: c.relativa, consiglio: c.consiglioRelativo, unita, chi: `${nomeCia(cia)}, ${tratta}, sola andata`, posto }))
-        : [{ html: h`<p class="storico-nota">Il grafico arriva con la raccolta di stanotte.</p>` }];
+        : [{ html: h`<p class="storico-nota">Per questa tratta non ci sono ancora abbastanza settimane di prezzi per il grafico.</p>` }];
     }
     figure.classList.toggle('storico-figure--due', parti.length > 1);
     figure.innerHTML = parti.map(x => x.html).join('');
@@ -322,8 +321,7 @@ async function avvia() {
     const etichetta = `${tratta}, volo ${nomeCia(cia)} del ${giornoBreve(data)}, sola andata: seguito da ${plurale(n, 'giorno', 'giorni')}, ` +
       `primo prezzo ${euro(prezzi[0])}, ${oggi == null ? 'oggi non in vendita' : `oggi ${euro(oggi)}`}, il più basso ${euro(Math.min(...prezzi))}.`;
     volo.innerHTML = graficoVolo(punti, etichetta, volo.clientWidth);
-    const giorni = plurale(n, 'giorno', 'giorni');
-    notaVolo.textContent = n < VOLO_NUOVO ? `Lo seguiamo da ${giorni}: la linea si allunga ogni giorno.` : `Lo seguiamo da ${giorni}.`;
+    notaVolo.textContent = 'Prezzo della sola andata, giorno per giorno.';
   }
 
   // ---------- 3 · Quando partire ----------
@@ -391,7 +389,6 @@ async function avvia() {
     const mio = ++turno;
     riempiScelta();
     const bacino = indice.bacini?.find(b => b.slug === scelta.bacino);
-    riga.textContent = bacino?.pronto ? rigaStato({ ...bacino, generato: indice.generato }, adesso) : '';
     if (!bacino?.pronto) return mostraStato('non-pronto');
     if (!scelta.meta) return mostraStato('senza-tratte');
     mostraStato('carico');
@@ -407,8 +404,8 @@ async function avvia() {
     file = letto;
     // L'indirizzo chiedeva una tratta che non seguiamo: lo si dice, poi la prima che seguiamo da lì.
     avviso.hidden = !scelta.nonSeguita;
-    avviso.textContent = scelta.nonSeguita ? `Questa tratta non la seguiamo ancora: ecco la prima che seguiamo da ${CITTA_DI_PARTENZA[scelta.casa] ?? scelta.casa}.` : '';
-    titolo.innerHTML = h`<span class="dato">${nomeTratta(scelta.casa, cittaMeta(scelta.meta, file.citta), scelta.ritorno)}</span> · seguita da ${plurale(file.giorni, 'giorno', 'giorni')}`;
+    avviso.textContent = scelta.nonSeguita ? `Questa tratta non è tra quelle che seguiamo. Ecco la più conveniente da ${CITTA_DI_PARTENZA[scelta.casa] ?? scelta.casa}.` : '';
+    titolo.innerHTML = h`<span class="dato">${nomeTratta(scelta.casa, cittaMeta(scelta.meta, file.citta), scelta.ritorno)}</span>`;
     mostraStato(null);
     // «Quando comprare» disegna la Direzione scelta in alto; se quella non ha dati (Andata e ritorno senza curva) ripiega.
     // Una tratta (ri)aperta è un nuovo giro: i file che prima non si caricavano si possono richiedere.
@@ -423,7 +420,7 @@ async function avvia() {
   }
 
   function cambiaTratta(search) {
-    scelta = scegliTratta(indice, aeroporti, search);
+    scelta = scegliTratta(indice, aeroporti, search, preferite);
     vista = vistaDa(search);
     weekendScelto = null;
     scriviIndirizzo();

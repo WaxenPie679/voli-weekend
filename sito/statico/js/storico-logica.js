@@ -78,11 +78,12 @@ export function destinazioni(indice, casa) {
 export const haTratta = (indice, o, d) => (indice?.bacini ?? []).some(b => (b.tratte ?? []).some(t => t.o === o && t.d === d));
 
 // La tratta da mostrare: dall'indirizzo (?da=BRI&a=STN, oppure ?da=STN&a=BRI per il ritorno, o &dir=ritorno),
-// altrimenti la prima tratta del bacino: il suo primo aeroporto con mete, la prima meta per città.
+// altrimenti la prima tratta del bacino: il suo primo aeroporto con mete, la prima di `preferite(casa)` che seguiamo
+// (la pagina passa le mete dalla più economica), o la prima meta per città.
 // aeroporti: { slug → [codici] } (da voli.json). Restituisce { bacino, casa, meta, ritorno }; meta null se non c'è.
 // Se l'indirizzo chiedeva una meta che non seguiamo, c'è anche nonSeguita: true (la pagina lo dice prima di ripiegare).
 // Una tratta seguita solo al ritorno si apre col ritorno.
-export function scegliTratta(indice, aeroporti, search) {
+export function scegliTratta(indice, aeroporti, search, preferite = () => []) {
   const params = new URLSearchParams(search ?? '');
   const da = String(params.get('da') ?? '').toUpperCase();
   const a = String(params.get('a') ?? '').toUpperCase();
@@ -108,7 +109,7 @@ export function scegliTratta(indice, aeroporti, search) {
   if (!pronti.some(b => b.slug === bacino)) return { bacino, casa, meta: null, ritorno: false };
   const mete = destinazioni(indice, casa);
   const nonSeguita = Boolean(meta) && !mete.some(m => m.d === meta);
-  if (nonSeguita || !meta) meta = mete[0]?.d ?? null;
+  if (nonSeguita || !meta) meta = preferite(casa).find(d => mete.some(m => m.d === d)) ?? mete[0]?.d ?? null;
   const segnala = nonSeguita ? { nonSeguita: true } : {};
   if (!meta) return { bacino, casa, meta: null, ritorno: false, ...segnala };
   const soloRitorno = !haTratta(indice, casa, meta);
@@ -287,11 +288,11 @@ export function scalaPercento(righe) {
 // La frase sotto il grafico. Senza consiglio (file vecchio, o senza settimaneUtili) il grafico non c'è ancora.
 export function testoQuandoComprareRelativo(consiglio) {
   const { rise = null, motivo = null, settimaneUtili } = consiglio ?? {};
-  if (!consiglio || !Number.isFinite(settimaneUtili)) return 'Il grafico arriva con la raccolta di stanotte.';
+  if (!consiglio || !Number.isFinite(settimaneUtili)) return 'Per questa tratta non ci sono ancora abbastanza settimane di prezzi per il grafico.';
   // Una salita nella settimana stessa della partenza (rise 0) non è «da circa 0 settimane»: vale come nessuna salita prima.
   if (rise != null && rise < 1) return 'Di solito non sale prima della partenza.';
   if (rise != null) return `Di solito il prezzo sale da circa ${plurale(rise, 'settimana', 'settimane')} prima della partenza: conviene comprare prima.`;
-  if (settimaneUtili < 8) return `Il consiglio arriva tra circa ${plurale(8 - settimaneUtili, 'settimana', 'settimane')}.`;
+  if (settimaneUtili < 8) return 'Il consiglio compare quando abbiamo almeno 8 settimane di prezzi per questa tratta.';
   if (motivo === 'minimo-ora') return 'Di solito non sale prima della partenza.';
   return 'Nessuna salita chiara finora.';
 }

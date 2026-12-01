@@ -3,10 +3,10 @@
 import { h, grezzo } from '../statico/js/html.js';
 import { tratta } from '../statico/js/biglietto-html.js';
 import { filtri, mesiDeiVoli } from '../parti/filtri.js';
-import { riquadroCanale } from '../parti/riquadri.js';
+import { riquadroCanale, riquadroPremium } from '../parti/riquadri.js';
 import { striscia } from '../parti/striscia.js';
 import { delGiorno } from '../parti/del-giorno.js';
-import { BACINI, KIWI_AFFILIATO, PREZZO_INIZIALE, PROFILO_ESEMPIO } from '../config.js';
+import { BACINI, KIWI_AFFILIATO, PREZZO_INIZIALE, PROFILO_ESEMPIO, MOSTRA_AVVISI } from '../config.js';
 import { documento, apertura, voliIniziali, riepilogo, elencoBiglietti, elencoMete, SCRIPT_ESPLORA, SCRIPT_AEREO } from './comune.js';
 
 const CANALE_DOPO = 3;
@@ -109,7 +109,7 @@ export function pagina({ voli, bacini, adesso, affiliato = KIWI_AFFILIATO, profi
 
   const suoi = voli.filter(v => config.aeroporti.includes(v.o));
   const iniziali = voliIniziali(suoi);
-  const lista = elencoBiglietti({ voli: iniziali, tutti: suoi, adesso, affiliato, riquadro: riquadroCanale({ bacino: slug }), dopo: CANALE_DOPO, pagina: percorso });
+  const lista = elencoBiglietti({ voli: iniziali, tutti: suoi, adesso, affiliato, riquadro: MOSTRA_AVVISI ? riquadroCanale({ bacino: slug }) : '', dopo: CANALE_DOPO, pagina: percorso });
   const corpo = h`${grezzo(apertura({
     titolo: t.titolo,
     sottotitolo: t.sottotitolo,
@@ -123,6 +123,9 @@ ${grezzo(striscia(suoi))}
     ${grezzo(filtri({ bacino: slug, mesi: mesiDeiVoli(suoi), riepilogo: riepilogo(iniziali.length, `da ${config.nome}`), profilo: profiloEsempio }))}
     ${grezzo(lista)}
   </div>
+</section>
+<section class="sezione">
+  <div class="contenitore">${grezzo(riquadroPremium({ profilo: profiloEsempio }))}</div>
 </section>
 ${grezzo(stato.mete.length ? inFondo(t, stato, slug) : '')}`;
   return {

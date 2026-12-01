@@ -51,7 +51,6 @@ test('biglietto: tutte le voci del biglietto chiuso', () => {
     '69 € a/r',
     'solo zaino',
     'Ryanair',
-    'visto alle 9:30',
     '2 giorni a Parigi',
     'sab 12 dic',
     '18:40',
@@ -62,13 +61,14 @@ test('biglietto: tutte le voci del biglietto chiuso', () => {
     'Vedi su Ryanair',
     'rel="noopener"',
     'target="_blank"',
-    'Compra o aspetta?',
-    'data-conta="premium-lucchetto"',
     'data-k="bri-bva-2026-12-12-1840-2026-12-14-2135"',
   ]) {
     assert.ok(html.includes(atteso), `manca «${atteso}»`);
   }
   assert.ok(!html.includes('link affiliato'), 'niente «link affiliato» senza codice affiliato');
+  // Audit UX 02/12/2026: niente ora di rilevazione né invito a Premium sul biglietto.
+  assert.ok(!html.includes('visto '), 'niente «visto alle…»');
+  assert.ok(!html.includes('Compra o aspetta?') && !html.includes('premium-lucchetto'), 'niente lucchetto in Gratis');
   assert.ok(!html.includes('uguale'), 'mai «costa uguale»');
   assert.ok(!/[\u{1F300}-\u{1FAFF}]/u.test(html), 'niente emoji');
 });
@@ -80,7 +80,7 @@ test('biglietto: la parte aperta sta in un <details>, chiusa salvo aperto:true',
   assert.ok(chiuso.includes('20:55') && chiuso.includes('23:40'));
   assert.ok(chiuso.includes('Perché due bottoni?'));
   assert.ok(chiuso.includes('Ryanair atterra a Beauvais, a circa 80 km dal centro.'));
-  assert.ok(chiuso.includes('Ricevilo prima la prossima volta'));
+  assert.ok(!chiuso.includes('Ricevilo prima la prossima volta'));
   assert.match(biglietto(volo, { adesso, aperto: true }), /<details class="biglietto__dettagli" open>/);
 });
 
@@ -89,14 +89,14 @@ test('biglietto senza codice affiliato: nessuna parola su commissioni o sostegno
   assert.ok(!html.includes('sostieni'));
   assert.ok(!html.includes('commissione'));
   assert.ok(!html.includes('affilid'));
-  assert.ok(html.includes('Il prezzo che vedi qui è quello della compagnia, visto alle 9:30. Su Kiwi può essere di qualche euro diverso: lì paghi il prezzo che vedi su Kiwi. Su Ryanair prenoti direttamente. Scegli tu.'));
+  assert.ok(html.includes('Il prezzo che vedi qui è quello della compagnia. Su Kiwi può essere di qualche euro diverso: lì paghi il prezzo che vedi su Kiwi. Su Ryanair prenoti direttamente. Scegli tu.'));
 });
 
 test('biglietto col codice affiliato: tornano nota e testo completo', () => {
   const html = biglietto(volo, { adesso, affiliato: 'abc' });
   assert.ok(html.includes('affilid=abc'));
   assert.ok(html.includes('Con Kiwi sostieni DoVai · link affiliato'));
-  assert.ok(html.includes('Il prezzo che vedi qui è quello della compagnia, visto alle 9:30. Su Kiwi può essere di qualche euro diverso: lì paghi il prezzo che vedi su Kiwi, e DoVai riceve una piccola commissione che lo tiene gratis. Su Ryanair prenoti direttamente, e a noi va bene lo stesso. Scegli tu.'));
+  assert.ok(html.includes('Il prezzo che vedi qui è quello della compagnia. Su Kiwi può essere di qualche euro diverso: lì paghi il prezzo che vedi su Kiwi, e DoVai riceve una piccola commissione che lo tiene gratis. Su Ryanair prenoti direttamente, e a noi va bene lo stesso. Scegli tu.'));
 });
 
 test('biglietto: «Da sapere» solo per gli aeroporti lontani, «Altre date» solo se ci sono', () => {
@@ -111,9 +111,9 @@ test('biglietto: «Da sapere» solo per gli aeroporti lontani, «Altre date» so
   assert.ok(conAltre.includes('54 € a/r'));
 });
 
-test('biglietto nello storico: niente «Ricevilo prima» (ancora assente) né «Storico prezzi» (la stessa pagina)', () => {
+test('biglietto nello storico: niente «Storico prezzi» (la stessa pagina); fuori niente «Ricevilo prima»', () => {
   const fuori = biglietto(volo, { adesso, aperto: true });
-  assert.ok(fuori.includes('href="#te-lo-scriviamo"'));
+  assert.ok(!fuori.includes('href="#te-lo-scriviamo"'));
   assert.ok(fuori.includes('href="/storico/?da='));
   const dentro = biglietto(volo, { adesso, aperto: true, nelloStorico: true });
   assert.ok(!dentro.includes('te-lo-scriviamo'));
@@ -133,7 +133,7 @@ test('piede: email info@, niente cookie per seguirti', () => {
   assert.ok(!html.includes('ciao@'));
   assert.ok(html.includes('Questo sito non usa cookie per seguirti.'));
   assert.ok(html.includes('Quando parti, DoVai?'));
-  assert.ok(html.includes('Prezzi andata e ritorno per una persona, controllati all\'ora indicata: sul sito della compagnia possono cambiare.'));
+  assert.ok(html.includes('Prezzi andata e ritorno per una persona, solo bagaglio a mano, rilevati sui siti delle compagnie: possono cambiare.'));
 });
 
 test('piede: la commissione Kiwi si nomina solo col codice affiliato', () => {
@@ -164,7 +164,7 @@ test('filtri: cursore 30–400 su 100 € a/r, lucchetti e tutti i controlli', (
   assert.match(html, /<form [^>]*method="get"/);
   assert.match(html, /type="range"[^>]*name="max"[^>]*min="30" max="400" value="100"/);
   for (const atteso of ['Da dove parti', 'Weekend lungo', 'Quando', 'I prossimi 3 mesi', 'Fino a 12 mesi con Premium',
-    'Quanto resti', 'Dove vuoi andare', 'Togli i filtri', 'Parti venerdì dopo le 18:00 o sabato, torni domenica. Niente ferie.',
+    'Quanto resti', 'Dove vuoi andare', 'Togli i filtri', 'Parti venerdì dopo le 18:00 o sabato, torni domenica.',
     'data-conta="filtro"', 'data-conta="premium-lucchetto"', 'Malpensa', 'Orio al Serio']) {
     assert.ok(html.includes(atteso), `manca «${atteso}»`);
   }
@@ -329,15 +329,13 @@ test('home: indicizzata, H1 esatto, niente «Come cambiano i prezzi»', () => {
   assert.ok(!p.html.includes('Linate') && !p.html.includes('ciao@'));
 });
 
-test('home: 12 biglietti fino a 100 €, canale dopo il sesto, «Mostra altri voli»', () => {
+test('home: 12 biglietti fino a 100 €, niente riquadro canale finché non apre, «Mostra altri voli»', () => {
   const html = home(ctx).html;
   assert.equal((html.match(/<article class="biglietto"/g) ?? []).length, 12);
   assert.ok(!html.includes('Cara'), 'sopra i 100 € non si vede');
   assert.ok(html.includes('Mostra altri voli'));
   assert.match(html, /<p class="altri" hidden><button[^>]*data-altri>Mostra altri voli/, 'nascosto finché non lo accende il browser');
-  const posCanale = html.indexOf('id="te-lo-scriviamo"');
-  const biglietti = [...html.matchAll(/<article class="biglietto"/g)].map(m => m.index);
-  assert.ok(biglietti[5] < posCanale && posCanale < biglietti[6]);
+  assert.ok(!html.includes('id="te-lo-scriviamo"'), 'MOSTRA_AVVISI spento');
   assert.ok(html.includes('Premium · ti diciamo anche quando comprare'));
   assert.ok(html.includes('Quando parti, DoVai?'));
   assert.ok(html.includes('Da Bari, Brindisi, Milano, Bergamo e Roma. Prezzi andata e ritorno, dal più basso.'));
@@ -395,11 +393,10 @@ test('bacino: l\'introduzione conta i voli dei prossimi tre mesi, non «questo m
   assert.ok(!/questo mese/i.test(home(ctx).html));
 });
 
-test('bacino: il canale sta dopo il terzo biglietto, con il suo bacino', () => {
+test('bacino: niente riquadro canale finché non apre; il riquadro Premium dopo la lista', () => {
   const html = bacino(ctx, 'roma').html;
-  const posCanale = html.indexOf('id="te-lo-scriviamo"');
-  const biglietti = [...html.matchAll(/<article class="biglietto"/g)].map(m => m.index);
-  assert.ok(biglietti[2] < posCanale && posCanale < biglietti[3]);
+  assert.ok(!html.includes('id="te-lo-scriviamo"'));
+  assert.ok(html.indexOf('Premium · ti diciamo anche quando comprare') > html.lastIndexOf('<article class="biglietto"'));
   assert.ok(html.includes('Roma'));
 });
 
@@ -421,7 +418,7 @@ test('premium: «non c\'è ancora», avvisami per email, non indicizzata', () =>
   const p = premium(ctx);
   assert.equal(p.percorso, '/premium/');
   assert.equal(p.indicizza, false);
-  assert.ok(leggibile(p.html).includes('Premium non c\'è ancora.'));
+  assert.ok(leggibile(p.html).includes('Le iscrizioni non sono ancora aperte.'));
   assert.ok(p.html.includes('mailto:info@dovaivoli.it?subject=Avvisami%20quando%20parte%20Premium'));
   assert.ok(p.html.includes('data-conta="premium-avvisami"'));
   assert.ok(p.html.includes('Nessun pagamento, nessun impegno.'));
@@ -515,10 +512,10 @@ test('nessuna pagina mostra [object Object]', () => {
   }
 });
 
-test('domande: canale e riassunto email dicono solo che non ci sono ancora', () => {
+test('domande: niente domande su canale e riassunto email finché non ci sono', () => {
   const html = leggibile(servizio(ctx)[1].html);
-  assert.ok(html.includes('Il canale sta per aprire.'));
-  assert.ok(html.includes('Non c\'è ancora: arriverà presto.'));
+  assert.ok(!html.includes('canale WhatsApp'));
+  assert.ok(!html.includes('riassunto email'));
   // Senza i disegni (il logo è in SVG dentro la pagina e i suoi tracciati hanno cifre qualsiasi) né le versioni dei file (?v=).
   assert.ok(!/martedì|22|clic in fondo|cancell/.test(html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/\?v=[0-9a-f]+/g, '')));
 });
@@ -544,7 +541,7 @@ test('mete: oltre il prezzo iniziale il link porta anche il prezzo massimo, cos�
 
 test('servizio: i prezzi vengono dai siti delle compagnie, non dai motori di ricerca', () => {
   for (const p of servizio(ctx)) assert.ok(!p.html.includes('motori di ricerca'), p.percorso);
-  assert.ok(servizio(ctx)[0].html.includes('Controlliamo i prezzi ogni giorno sui siti delle compagnie aeree.'));
+  assert.ok(servizio(ctx)[0].html.includes('Controlliamo i prezzi più volte al giorno direttamente sui siti delle compagnie aeree.'));
   assert.ok(servizio(ctx)[3].html.includes('DoVai mostra voli trovati sui siti delle compagnie aeree. Non vendiamo biglietti'));
 });
 
@@ -596,11 +593,13 @@ test('la voce Premium di menù e piede ha data-conta="premium-menu"', () => {
   assert.match(piede({}), /<a href="\/premium\/" data-conta="premium-menu">Premium<\/a>/);
 });
 
-test('premium: prima la scelta tra mensile e annuale, senza finti acquisti', () => {
+test('premium: prima cosa hai in più (confronto Gratis/Premium), poi la scelta del piano', () => {
   const html = premium(ctx).html;
   const testo = leggibile(html);
-  assert.ok(testo.includes('Quale ti fa più comodo?'));
-  assert.ok(testo.includes('adesso non paghi niente'));
+  assert.ok(html.includes('<h1>Premium</h1>'));
+  assert.ok(html.indexOf('class="confronto"') > 0 && html.indexOf('class="confronto"') < html.indexOf('href="#mensile"'));
+  assert.ok(testo.includes('Weekend lungo (da giovedì a lunedì)'));
+  assert.ok(!testo.includes('adesso non paghi niente'));
   assert.match(html, /<a class="[^"]*" href="#mensile" data-conta="premium-mensile">Mensile · 3 € al mese<\/a>/);
   assert.match(html, /<a class="[^"]*" href="#annuale" data-conta="premium-annuale">Annuale · 30 € l'anno<\/a>/);
   assert.ok(testo.includes('Due mesi gratis'));
@@ -612,7 +611,7 @@ test('premium: dopo la scelta «non c\'è ancora» con Avvisami che riporta la s
     const blocco = html.match(new RegExp(`<section class="premium-scelta" id="${id}"[\\s\\S]*?</section>`))?.[0];
     assert.ok(blocco, id);
     assert.ok(leggibile(blocco).includes(`Hai scelto ${nome}.`), id);
-    assert.ok(leggibile(blocco).includes("Premium non c'è ancora."), id);
+    assert.ok(leggibile(blocco).includes('Le iscrizioni non sono ancora aperte.'), id);
     assert.ok(blocco.includes(`subject=Avvisami%20quando%20parte%20Premium%20(${id})`), id);
     assert.ok(blocco.includes('data-conta="premium-avvisami"'), id);
   }
@@ -626,7 +625,7 @@ test('riquadro Premium invariato', () => {
 
 // ---------- Profilo Gratis / Premium d'esempio ----------
 
-const STRISCIA_PROFILO = "Stai guardando Premium d'esempio, con i dati veri. Premium non è ancora in vendita.";
+const STRISCIA_PROFILO = 'Anteprima di Premium, con i dati reali.';
 const tutteLePagine = c => [home(c), ...bacini(c), premium(c), storico(c), ...servizio(c), errore(c)];
 
 test('profilo: con PROFILO_ESEMPIO ogni pagina ha l\'interruttore (radiogroup con due radio), la striscia e profilo.js', () => {
@@ -635,7 +634,7 @@ test('profilo: con PROFILO_ESEMPIO ogni pagina ha l\'interruttore (radiogroup co
     assert.ok(gruppo, `${p.percorso}: manca l'interruttore`);
     assert.equal((gruppo.match(/role="radio"/g) ?? []).length, 2, p.percorso);
     assert.match(gruppo, /aria-checked="true"[^>]*>Gratis</, p.percorso);
-    assert.ok(leggibile(gruppo).includes('Premium · esempio'), p.percorso);
+    assert.match(gruppo, />Premium<\/button>/, p.percorso);
     const testo = leggibile(p.html);
     assert.ok(testo.includes(STRISCIA_PROFILO), `${p.percorso}: manca la striscia`);
     assert.ok(testo.includes('Torna a Gratis'), p.percorso);
@@ -651,17 +650,17 @@ test('profilo: senza PROFILO_ESEMPIO niente interruttore, striscia, profilo.js n
     assert.ok(!testo.includes(STRISCIA_PROFILO), p.percorso);
     assert.ok(!p.html.includes('src="/js/profilo.js'), p.percorso);
     assert.ok(!p.html.includes('dovai-profilo'), p.percorso);
-    assert.ok(!testo.includes("Guarda com'è Premium"), p.percorso);
+    assert.ok(!testo.includes("Prova l'anteprima di Premium"), p.percorso);
     assert.ok(!p.html.includes('profilo=premium'), p.percorso);
   }
 });
 
-test('profilo: in Gratis i lucchetti ci sono ancora; le voci Premium sono nascoste e spente', () => {
+test('profilo: in Gratis i lucchetti dei filtri ci sono ancora; le voci Premium sono nascoste e spente', () => {
   for (const p of [home({ ...ctx, profiloEsempio: true }), bacino({ ...ctx, profiloEsempio: true }, 'puglia')]) {
     const html = p.html;
     assert.ok(html.includes('data-conta="premium-lucchetto"'), p.percorso);
     assert.ok(leggibile(html).includes('Fino a 12 mesi con Premium'), p.percorso);
-    assert.ok(html.includes('Compra o aspetta?'), p.percorso);
+    assert.ok(!html.includes('Compra o aspetta?'), p.percorso);
     // Weekend lungo in versione Premium: c'è, ma solo per il profilo Premium e spento senza JavaScript.
     const lungo = html.match(/<label class="segmento se-premium"[^>]*>\s*<input [^>]*value="lungo"[^>]*>/)?.[0];
     assert.ok(lungo, `${p.percorso}: manca Weekend lungo Premium`);
@@ -671,8 +670,8 @@ test('profilo: in Gratis i lucchetti ci sono ancora; le voci Premium sono nascos
   assert.ok(!filtri({ profilo: false }).includes('se-premium'), 'senza profilo i filtri restano quelli di oggi');
 });
 
-test('profilo: «Guarda com\'è Premium, con i dati veri» sul riquadro Premium e su /premium/, contato', () => {
-  const link = /<a [^>]*href="\/\?profilo=premium"[^>]*data-conta="profilo-premium"[^>]*>Guarda com&#39;è Premium, con i dati veri<\/a>/;
+test('profilo: «Prova l\'anteprima di Premium» sul riquadro Premium e su /premium/, contato', () => {
+  const link = /<a [^>]*href="\/\?profilo=premium"[^>]*data-conta="profilo-premium"[^>]*>Prova l&#39;anteprima di Premium<\/a>/;
   assert.match(riquadroPremium({ profilo: true }), link);
   assert.match(premium({ ...ctx, profiloEsempio: true }).html, link);
   assert.match(home({ ...ctx, profiloEsempio: true }).html, link);
@@ -700,9 +699,10 @@ test('biglietto in Premium: la riga del consiglio al posto del lucchetto; i voli
   const senzaDati = biglietto(volo, { adesso, consigli: {} });
   assert.ok(!senzaDati.includes('premium-lucchetto') && !senzaDati.includes('Compra o aspetta?'), 'senza consiglio niente riga, niente lucchetto');
   const notte = biglietto({ ...volo, visto: '2026-11-25', fonte: 'notte', tipo: 'lungo' }, { adesso, consigli });
-  assert.ok(notte.includes('visto stanotte'));
-  assert.ok(!notte.includes('visto alle'));
-  assert.ok(biglietto(volo, { adesso }).includes('data-conta="premium-lucchetto"'), 'in Gratis il lucchetto resta');
+  assert.ok(!notte.includes('visto '), 'niente «visto…» sul biglietto');
+  // Un consiglio che deve ancora arrivare non si annuncia.
+  const presto = biglietto(volo, { adesso, consigli: { 'BRI-BVA|Ryanair': { giorni: 5 } } });
+  assert.ok(!presto.includes('Il consiglio arriva'));
 });
 
 test('intestazione col profilo: l\'avvio mette data-profilo prima che la pagina si veda, con try/catch', () => {
@@ -725,7 +725,7 @@ test('profilo: il link del riquadro Premium cambia profilo sul posto; quello di 
 });
 
 test('profilo: la spiegazione del tipo ha anche quella del weekend lungo, come in «Come funziona»', () => {
-  assert.match(filtri({ profilo: true }), /id="f-tipo-spiega" data-lungo="Parti da giovedì, torni entro lunedì.">Parti venerdì dopo le 18:00 o sabato, torni domenica. Niente ferie.</);
+  assert.match(filtri({ profilo: true }), /id="f-tipo-spiega" data-lungo="Parti da giovedì, torni entro lunedì.">Parti venerdì dopo le 18:00 o sabato, torni domenica.</);
   assert.ok(!filtri().includes('data-lungo'));
 });
 
@@ -744,8 +744,8 @@ test('storico: H1, le tre sezioni e i testi di stato', () => {
   assert.equal(p.percorso, '/storico/');
   const testo = leggibile(p.html);
   assert.ok(p.html.includes('<h1>Storico dei prezzi dei voli del weekend</h1>'));
-  for (const t of ['Quando comprare', 'Tracking volo singolo', 'Quando partire', 'Da dove parti', 'Dove vuoi andare', 'Andata', 'Ritorno', 'Data di partenza',
-    'Carico i prezzi…', 'Lo storico adesso non si carica. Riprova tra un minuto.', 'Lo storico di questo bacino parte stanotte.',
+  for (const t of ['Quando comprare', 'Il prezzo di un volo nel tempo', 'Quando partire', 'Da dove parti', 'Dove vuoi andare', 'Andata', 'Ritorno', 'Data di partenza',
+    'Carico i prezzi…', 'Lo storico adesso non si carica. Riprova tra un minuto.', 'Per questo aeroporto lo storico non è ancora disponibile.',
     'Da questo aeroporto non seguiamo ancora nessuna tratta.']) {
     assert.ok(testo.includes(t), `manca «${t}»`);
   }
@@ -765,12 +765,12 @@ test('storico: in Gratis «Quando comprare» ha solo il lucchetto, «Passa a Pre
   assert.ok(!/<img/.test(sezione));
   assert.ok(sezione.includes('class="lucchetto"'), 'il lucchetto Premium nel titolo');
   assert.match(gratis, /<a class="bottone bottone--kiwi[^"]*" href="\/premium\/" data-conta="premium-passa">Passa a Premium<\/a>/);
-  assert.match(gratis, /data-profilo-scegli="premium" data-conta="profilo-premium">Guarda com&#39;è Premium, con i dati veri<\/a>/);
+  assert.match(gratis, /data-profilo-scegli="premium" data-conta="profilo-premium">Prova l&#39;anteprima di Premium<\/a>/);
   assert.ok(leggibile(gratis).includes('Con Premium ti diciamo quando comprare.'));
   // Senza profilo d'esempio: lucchetto e Passa a Premium, niente «Guarda com'è Premium».
   const spento = sezioneDi(storico({ ...ctx, profiloEsempio: false }).html, 'quando-comprare');
   assert.ok(spento.includes('data-conta="premium-passa"'));
-  assert.ok(!leggibile(spento).includes("Guarda com'è Premium"));
+  assert.ok(!leggibile(spento).includes("Prova l'anteprima di Premium"));
 });
 
 test('storico: un solo selettore Andata e ritorno | Andata | Ritorno, in alto; «Quando comprare» ha il riquadro info e quello della settimana', () => {
@@ -787,10 +787,12 @@ test('storico: un solo selettore Andata e ritorno | Andata | Ritorno, in alto; �
   assert.ok(sezione.includes('data-comprare-grafico') && sezione.includes('data-comprare-consiglio'));
 });
 
-test('storico: «Un volo alla volta» si chiama «Tracking volo singolo»', () => {
+test('storico: la terza sezione si chiama «Il prezzo di un volo nel tempo»; «Quando partire» viene prima', () => {
   const p = storico({ ...ctx, profiloEsempio: true });
-  assert.match(p.html, /<h2 id="t-volo">Tracking volo singolo<\/h2>/);
-  assert.ok(!p.html.includes('Un volo alla volta'));
+  assert.match(p.html, /<h2 id="t-volo">Il prezzo di un volo nel tempo<\/h2>/);
+  assert.ok(!p.html.includes('Tracking volo singolo'));
+  const ordine = ['quando-partire', 'quando-comprare', 'un-volo'].map(id => p.html.indexOf(`id="${id}"`));
+  assert.ok(ordine[0] < ordine[1] && ordine[1] < ordine[2], 'ordine dei casi d\'uso');
 });
 
 test('storico: «Quando partire» dice i 3 mesi e il lucchetto dei 12 mesi', () => {
