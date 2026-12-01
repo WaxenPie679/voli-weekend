@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { BACINI, SITO, PRIVATO, PROFILO_ESEMPIO } from './config.js';
 import { scaricaDati, riduci } from './dati.js';
-import { scaricaStorico, indiceStorico, trattaStorico, consigliPremium, voliPremium, tratteUniche } from './storico-dati.js';
+import { scaricaStorico, indiceStorico, trattaStorico, consigliPremium, voliPremium, tratteUniche, compattaVolo } from './storico-dati.js';
 import { TITOLARE, puoPubblicare } from './titolare.js';
 import { pagina as home } from './pagine/home.js';
 import { pagine as bacini } from './pagine/bacino.js';
@@ -164,7 +164,7 @@ export async function prepara({ cartella, out = join(QUI, 'dist'), adesso = new 
   for (const p of pagine) await scrivi(fuori, fileDi(p.percorso), p.html);
   const elencoBacini = BACINI.map(({ slug, nome, aeroporti }) => ({ slug, nome, aeroporti }));
   await scrivi(fuori, 'voli.json', JSON.stringify({ generato: adesso.toISOString(), bacini: elencoBacini, voli }));
-  if (profiloEsempio) await scrivi(fuori, 'premium.json', JSON.stringify({ generato: adesso.toISOString(), voli: voliNotte, consigli: consigliPremium(storico.riepiloghi) }));
+  if (profiloEsempio) await scrivi(fuori, 'premium.json', JSON.stringify({ generato: adesso.toISOString(), voli: voliNotte.map(compattaVolo), consigli: consigliPremium(storico.riepiloghi) }));
   await scrivi(fuori, 'storico/indice.json', JSON.stringify(indiceStorico(storico.riepiloghi)));
   for (const [k, f] of tratteUniche(storico.riepiloghi)) await scrivi(fuori, `storico/tratte/${k}.json`, JSON.stringify(trattaStorico(f)));
   await scrivi(fuori, MARCATORE, 'Cartella prodotta da sito/build.js: si può svuotare e rifare.\n');

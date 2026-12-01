@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { chiaveVolo, oraDiRoma } from './statico/js/formati.js';
 import { BACINI, DATI_URL, RIEPILOGO_URL, PREZZO_MAX } from './config.js';
 import { cittaPulita, leggi, minutiTra } from './dati.js';
+import { urlCompagnia } from './statico/js/premium-dati.js';
 
 const ORA_MS = 3600e3;
 const GIORNO_MS = 24 * ORA_MS;
@@ -11,8 +12,10 @@ const PREMIUM_VECCHIO_ORE = 36;
 // Quanti file di tratta si scaricano insieme.
 const INSIEME = 8;
 
-// I file Premium scrivono la compagnia in codice; sul sito va il nome, come nei voli di direct*.json.
+// Riepiloghi e file Premium scrivono la compagnia in codice; sul sito va il nome, come nei voli di direct*.json.
+// Anche le chiavi dei consigli usano il nome, così si cercano con `volo.cia`.
 const NOMI_COMPAGNIE = { ryanair: 'Ryanair', wizz: 'Wizz Air' };
+const nomeCompagnia = codice => NOMI_COMPAGNIE[codice] ?? codice;
 
 const rami = () => BACINI.flatMap(b => b.riepiloghi);
 const nomiPremium = () => BACINI.flatMap(b => b.premium);
@@ -127,7 +130,7 @@ export function consigliPremium(riepiloghi) {
   const consigli = {};
   for (const f of tratteUniche(riepiloghi).values()) {
     for (const [cia, a] of Object.entries(f.airlines)) {
-      consigli[`${f.from}-${f.to}|${cia}`] = { rise: a.rise ?? null, motivo: a.motivo ?? null, giorni: f.daysCollected };
+      consigli[`${f.from}-${f.to}|${nomeCompagnia(cia)}`] = { rise: a.rise ?? null, motivo: a.motivo ?? null, giorni: f.daysCollected };
     }
   }
   return consigli;
@@ -153,7 +156,7 @@ function aVoloPremium(e) {
     paese: e.destination.country,
     va,
     ri,
-    cia: NOMI_COMPAGNIE[e.out.airline] ?? e.out.airline,
+    cia: nomeCompagnia(e.out.airline),
     p: Math.ceil(e.price),
     url: e.out.bookingUrl,
     w: e.weekend,
@@ -189,4 +192,10 @@ export function voliPremium(premiumFiles, { adesso, voliOrari = [] }) {
     }
   }
   return voli.sort((a, b) => a.p - b.p || a.va[0].localeCompare(b.va[0]));
+}
+
+// Il volo come va in premium.json: senza `k` (si rifà con chiaveVolo) e senza `url` quando
+// urlCompagnia lo rifà uguale. Nel browser espandiPremium li rimette.
+export function compattaVolo({ k, url, ...resto }) {
+  return url === urlCompagnia(resto.cia, resto.o, resto.d, resto.va[0].slice(0, 10)) ? resto : { ...resto, url };
 }

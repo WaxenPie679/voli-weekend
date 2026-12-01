@@ -190,7 +190,9 @@ test('profilo d\'esempio: premium.json solo se acceso; lo storico sempre, con le
   const p = JSON.parse(readFileSync(join(out, 'premium.json'), 'utf8'));
   assert.equal(p.generato, ADESSO.toISOString());
   assert.ok(Array.isArray(p.voli));
-  assert.deepEqual(p.consigli['BRI-STN|ryanair'], { rise: null, motivo: 'pochi-giorni', giorni: 20 });
+  assert.deepEqual(p.consigli['BRI-STN|Ryanair'], { rise: null, motivo: 'pochi-giorni', giorni: 20 });
+  assert.ok(p.voli.length > 0);
+  for (const v of p.voli) assert.ok(!('k' in v) && !('url' in v));
   const indice = JSON.parse(readFileSync(join(out, 'storico/indice.json'), 'utf8'));
   assert.equal(indice.bacini.find(b => b.slug === 'puglia').pronto, true);
   assert.equal(indice.bacini.find(b => b.slug === 'milano-bergamo').pronto, false);

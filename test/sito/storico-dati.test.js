@@ -126,9 +126,9 @@ test('trattaStorico riduce il file della tratta', () => {
 
 test('consigliPremium dà rise, motivo e giorni per tratta e compagnia', () => {
   const c = consigliPremium(riepiloghi());
-  assert.deepEqual(c['BRI-STN|ryanair'], { rise: null, motivo: 'pochi-giorni', giorni: 20 });
-  assert.ok(c['STN-BRI|ryanair']);
-  assert.equal(c['FCO-BRI|ryanair'].giorni, 3);
+  assert.deepEqual(c['BRI-STN|Ryanair'], { rise: null, motivo: 'pochi-giorni', giorni: 20 });
+  assert.ok(c['STN-BRI|Ryanair']);
+  assert.equal(c['FCO-BRI|Ryanair'].giorni, 3);
 });
 
 test('la stessa tratta in due rami: vince quella con più giorni raccolti', () => {
@@ -137,7 +137,7 @@ test('la stessa tratta in due rami: vince quella con più giorni raccolti', () =
   r.summary.tratte['FCO-BRI'] = daPuglia;
   r.summary.index.routes.push({ from: 'FCO', to: 'BRI', city: 'Roma', country: 'Italia', airlines: ['ryanair'] });
   assert.equal(tratteUniche(r).get('FCO-BRI').daysCollected, 20);
-  assert.equal(consigliPremium(r)['FCO-BRI|ryanair'].giorni, 20);
+  assert.equal(consigliPremium(r)['FCO-BRI|Ryanair'].giorni, 20);
   const i = indiceStorico(r);
   assert.equal(i.bacini.find(b => b.slug === 'roma').tratte[0].citta, 'Bari');
   assert.ok(i.bacini.find(b => b.slug === 'puglia').tratte.some(t => t.o === 'FCO' && t.citta === 'Roma'));
