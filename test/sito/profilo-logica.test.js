@@ -33,7 +33,8 @@ test('consiglio: aspetta, compra, attesa, nessuno, assente', () => {
   assert.deepEqual(consiglio(volo(), solaAndata({ rise: null, motivo: 'pochi-giorni', giorni: 20 }), ADESSO),
     { tipo: 'attesa', testo: 'Il consiglio arriva tra circa 8 giorni' });
   assert.equal(consiglio(volo(), solaAndata({ rise: null, motivo: 'pochi-giorni', giorni: 40 }), ADESSO).testo, 'Il consiglio arriva tra circa 1 giorno');
-  assert.equal(consiglio(volo(), solaAndata({ rise: null, motivo: 'poche-settimane', giorni: 30 }), ADESSO).tipo, 'attesa');
+  assert.deepEqual(consiglio(volo(), solaAndata({ rise: null, motivo: 'poche-settimane', giorni: 30 }), ADESSO),
+    { tipo: 'nessuno', testo: 'Nessuna salita chiara finora' });
   assert.deepEqual(consiglio(volo(), solaAndata({ rise: null, motivo: 'nessuna-salita', giorni: 90 }), ADESSO),
     { tipo: 'nessuno', testo: 'Nessuna salita chiara finora' });
   assert.deepEqual(consiglio(volo(), solaAndata({ rise: null, motivo: 'minimo-ora', giorni: 90 }), ADESSO),

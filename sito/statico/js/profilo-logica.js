@@ -31,7 +31,6 @@ function consiglioDiTratta(voce, settimane) {
       return { tipo: 'attesa', testo: `Il consiglio arriva tra circa ${n} ${n === 1 ? 'giorno' : 'giorni'}` };
     }
     case 'poche-settimane':
-      return { tipo: 'attesa', testo: 'Il consiglio arriva tra qualche settimana' };
     case 'nessuna-salita':
       return { tipo: 'nessuno', testo: 'Nessuna salita chiara finora' };
     case 'minimo-ora':
