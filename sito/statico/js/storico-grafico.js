@@ -2,7 +2,7 @@
 // graficoRelativo e le funzioni settimana… sono pure (girano anche nei test in Node); rendiToccabile collega il
 // cursore a dito, mouse e tastiera nel browser. Le misure sono quelle degli altri grafici dello storico.
 import { h, grezzo } from './html.js';
-import { scale, settimaneVisibili, percorsi, scalaPercento, SETTIMANE_GRIGIE } from './storico-logica.js';
+import { scale, settimaneVisibili, percorsi, scalaPercento, areaDaOsservare, SETTIMANE_GRIGIE } from './storico-logica.js';
 
 // Il disegno (viewBox) è largo quanto il suo posto sulla pagina, così le scritte restano a 12 px anche sul telefono.
 export const M = { su: 14, destra: 14, giu: 30, sinistra: 48 };
@@ -21,7 +21,9 @@ export const etichettaPercento = v => (v > 0 ? `+${v}%` : v < 0 ? `−${-v}%` : 
 // settimana crescente, con x e y nel disegno (il cursore si aggancia solo a loro).
 export function graficoRelativo(righe, { etichetta, larghezza }) {
   const { L, A } = misure(larghezza);
-  const visibili = settimaneVisibili(righe);
+  // La settimana 0 vale 0% per costruzione: se è l'unica vista il grafico è vuoto (grigio e riquadro «Ancora nessuna…»).
+  const tutte = settimaneVisibili(righe);
+  const visibili = tutte.some(r => r[0] > 0) ? tutte : [];
   const vista = visibili.length ? visibili.at(-1)[0] : 0;
   const lontana = Math.max(SETTIMANE_GRIGIE, vista);
   const sx = scale(lontana, 0, M.sinistra, L - M.destra);
@@ -44,20 +46,25 @@ export function graficoRelativo(righe, { etichetta, larghezza }) {
     return riga + scritta;
   }).join('');
 
-  // L'area grigia: dalle settimane più lontane fino alla più lontana già vista.
-  const finoA = tondo(sx(vista));
-  const largo = tondo(finoA - M.sinistra);
-  // La scritta sta in orizzontale se c'è posto, altrimenti in verticale dentro l'area; sotto i 18 px niente scritta.
-  const centro = tondo(M.sinistra + largo / 2);
-  const mezzo = tondo((M.su + basso) / 2);
-  const scrittaGrigia = largo >= 140
-    ? h`<text class="grafico__da-osservare-testo" x="${centro}" y="${M.su + 20}" text-anchor="middle">ancora da osservare</text>`
-    : largo >= 18
-      ? h`<text class="grafico__da-osservare-testo" x="${centro}" y="${mezzo}" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 ${centro} ${mezzo})">ancora da osservare</text>`
-      : '';
-  const grigio = largo > 0.5
-    ? h`<rect class="grafico__da-osservare" x="${M.sinistra}" y="${M.su}" width="${largo}" height="${basso - M.su}"/>` + scrittaGrigia
-    : '';
+  // L'area grigia: solo le settimane oltre la più lontana vista (areaDaOsservare), mai sopra una settimana vista o il
+  // cursore. La scritta sta in orizzontale se c'è posto, in verticale se il grigio è largo almeno una riga di testo
+  // con un po' d'aria; più stretto, niente scritta (il grigio da solo basta).
+  const area = areaDaOsservare(visibili);
+  let grigio = '';
+  if (area) {
+    const finoA = tondo(sx(area.a));
+    const largo = tondo(finoA - M.sinistra);
+    const centro = tondo(M.sinistra + largo / 2);
+    const mezzo = tondo((M.su + basso) / 2);
+    const scritta = largo >= 150
+      ? h`<text class="grafico__da-osservare-testo" x="${centro}" y="${M.su + 20}" text-anchor="middle">ancora da osservare</text>`
+      : largo >= 20
+        ? h`<text class="grafico__da-osservare-testo" x="${centro}" y="${mezzo}" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 ${centro} ${mezzo})">ancora da osservare</text>`
+        : '';
+    // Il bordo tratteggiato solo se il grigio non arriva alla partenza (lì c'è già il bordo del grafico).
+    const bordo = area.a > 0 ? h`<line class="grafico__da-osservare-bordo" x1="${finoA}" x2="${finoA}" y1="${M.su}" y2="${basso}"/>` : '';
+    grigio = h`<rect class="grafico__da-osservare" x="${M.sinistra}" y="${M.su}" width="${largo}" height="${basso - M.su}"/>` + bordo + scritta;
+  }
 
   // Tacche orizzontali ad almeno 80 px: «partenza» a destra, le settimane verso sinistra.
   const quante = Math.max(2, Math.floor((L - M.sinistra - M.destra) / 80));
@@ -98,12 +105,6 @@ export function settimanaVicina(punti, x) {
   return migliore;
 }
 
-// All'apertura: la settimana vista più lontana, ma non la 0 se è l'unica (allora il riquadro dice che non ce ne sono).
-export function settimanaIniziale(punti) {
-  const fuori = (punti ?? []).filter(p => p.w > 0);
-  return fuori.length ? fuori.at(-1) : null;
-}
-
 // Tastiera: ← più lontana dalla partenza, → più vicina, Home la più lontana, End la partenza. null se il tasto non vale.
 export function settimanaDaTasto(punti, attuale, tasto) {
   if (!punti?.length || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(tasto)) return null;
@@ -124,6 +125,11 @@ export function rendiToccabile(svg, punti, mostra, iniziale = null) {
   let premuto = false;
   const vai = p => {
     if (!p) return;
+    if (cursore.getAttribute('visibility') === 'hidden') {
+      // La prima volta il cursore compare già al suo posto, senza scivolare da sinistra.
+      cursore.classList.add('grafico__cursore--fermo');
+      requestAnimationFrame(() => requestAnimationFrame(() => cursore.classList.remove('grafico__cursore--fermo')));
+    }
     cursore.setAttribute('visibility', 'visible');
     linea.style.transform = `translate(${p.x}px, 0)`;
     pallino.style.transform = `translate(${p.x}px, ${p.y}px)`;
@@ -158,10 +164,5 @@ export function rendiToccabile(svg, punti, mostra, iniziale = null) {
     ev.preventDefault();
     vai(p);
   });
-  if (iniziale) {
-    // All'apertura il cursore è già al suo posto, senza scivolare.
-    cursore.classList.add('grafico__cursore--fermo');
-    vai(iniziale);
-    requestAnimationFrame(() => requestAnimationFrame(() => cursore.classList.remove('grafico__cursore--fermo')));
-  }
+  if (iniziale) vai(iniziale);
 }

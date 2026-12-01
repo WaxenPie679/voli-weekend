@@ -239,6 +239,15 @@ export const SETTIMANE_GRIGIE = 12;
 export const settimaneVisibili = righe =>
   (righe ?? []).filter(r => r[4] >= SOGLIA_SETTIMANA).sort((a, b) => a[0] - b[0]);
 
+// L'area grigia «ancora da osservare», in settimane: da max(12, …) fino a metà strada tra la settimana vista più
+// lontana e la successiva, così non copre mai una settimana vista (né il cursore lì sopra). Senza settimane viste
+// oltre la 0 arriva alla partenza. null se si è già vista la 12 o oltre.
+export function areaDaOsservare(righe) {
+  const vista = settimaneVisibili(righe).filter(r => r[0] > 0).at(-1)?.[0] ?? null;
+  if (vista == null) return { da: SETTIMANE_GRIGIE, a: 0 };
+  return vista >= SETTIMANE_GRIGIE ? null : { da: SETTIMANE_GRIGIE, a: vista + 0.5 };
+}
+
 // Linea sulle mediane e fascia p25–p75, solo sulle settimane visibili. Dopo un buco (settimane non consecutive)
 // il tracciato riparte con M: niente linea tra punti non vicini. sx/sy portano settimana e variazione in pixel.
 export function percorsi(righe, sx, sy) {
@@ -283,10 +292,10 @@ export function testoQuandoComprareRelativo(consiglio) {
   return 'Nessuna salita chiara finora.';
 }
 
-// Percentuale col segno meno vero (U+2212); i positivi senza «+».
+// Percentuale col segno, come le tacche del grafico: +2%, 0%, −10% (meno vero, U+2212).
 const percento = x => {
   const n = Math.round(x * 100);
-  return n < 0 ? `−${-n}%` : `${n}%`;
+  return n > 0 ? `+${n}%` : n < 0 ? `−${-n}%` : '0%';
 };
 
 // Il riquadro della settimana toccata. unita: 'voli' | 'weekend'.
@@ -301,7 +310,8 @@ export function testoSettimana(riga, unita) {
   return {
     titolo,
     valore,
-    fascia: `metà dei ${unita} tra ${percento(p25)} e ${percento(p75)}`,
+    // Nella settimana della partenza la metà è sempre tra 0% e 0%: non si dice.
+    fascia: w === 0 ? null : `metà dei ${unita} tra ${percento(p25)} e ${percento(p75)}`,
     visto: `visto su ${n} ${unita}`,
   };
 }

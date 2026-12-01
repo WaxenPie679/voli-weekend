@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  M, misure, graficoRelativo, settimanaVicina, settimanaIniziale, settimanaDaTasto, etichettaPercento,
+  M, misure, graficoRelativo, settimanaVicina, settimanaDaTasto, etichettaPercento,
 } from '../../sito/statico/js/storico-grafico.js';
 
 // Settimane 0–5 viste, 6 sotto soglia (buco), 7–8 viste, 9 sotto soglia, 10 vista da sola.
@@ -28,14 +28,16 @@ test('graficoRelativo: img con tabindex ed etichetta, punti solo sulle settimane
   assert.deepEqual(punti.find(p => p.w === 3).riga, righe[3]);
 });
 
-test('graficoRelativo: almeno 12 settimane, area grigia fino alla settimana vista più lontana', () => {
+test('graficoRelativo: almeno 12 settimane, area grigia solo oltre la settimana vista più lontana', () => {
   const { svg, punti } = graficoRelativo(righe, { etichetta: 'x', larghezza: 600 });
   const sx = w => M.sinistra + ((12 - w) / 12) * (600 - M.destra - M.sinistra);
   assert.equal(punti.find(p => p.w === 10).x, Math.round(sx(10) * 100) / 100);
   const grigio = svg.match(/<rect class="grafico__da-osservare" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/);
   assert.ok(grigio, 'manca l\'area grigia');
   assert.equal(+grigio[1], M.sinistra);
-  assert.ok(Math.abs(+grigio[1] + +grigio[2] - sx(10)) < 0.02);
+  // Finisce a metà tra la 11 e la 10: la 10 vista (e il cursore lì sopra) resta fuori dal grigio.
+  assert.ok(Math.abs(+grigio[1] + +grigio[2] - sx(10.5)) < 0.02);
+  assert.ok(+grigio[1] + +grigio[2] < punti.find(p => p.w === 10).x - 8);
   assert.ok(svg.includes('ancora da osservare'));
   assert.ok(svg.includes('>partenza</text>'));
 });
@@ -72,6 +74,29 @@ test('graficoRelativo: senza settimane visibili solo l\'area grigia, nessuna lin
   assert.ok(svg.includes('>0%</text>'));
 });
 
+test('graficoRelativo: la scritta grigia sta dentro il grigio, o non c\'è se il grigio è troppo stretto', () => {
+  // 12 → 10,5 a 343 px: poco più di 40 px, la scritta va in verticale dentro il grigio.
+  const { svg } = graficoRelativo(righe, { etichetta: 'x', larghezza: 343 });
+  const rett = svg.match(/<rect class="grafico__da-osservare" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/);
+  const scritta = svg.match(/<text class="grafico__da-osservare-testo" x="([\d.]+)"[^>]*rotate/);
+  assert.ok(scritta, 'scritta verticale');
+  assert.ok(+scritta[1] > +rett[1] + 6 && +scritta[1] < +rett[1] + +rett[2] - 6);
+  // Vista la 11: il grigio è largo mezza settimana, troppo poco per la scritta.
+  const stretta = graficoRelativo([[0, 0, 0, 0, 9], [11, -0.1, -0.2, 0, 3]], { etichetta: 'x', larghezza: 343 }).svg;
+  assert.ok(stretta.includes('grafico__da-osservare"'));
+  assert.ok(!stretta.includes('ancora da osservare'));
+});
+
+test('graficoRelativo: con la sola settimana 0 visibile è lo stato vuoto (grigio fino alla partenza, nessun pallino)', () => {
+  const { svg, punti } = graficoRelativo([[0, 0, 0, 0, 6], [3, -0.1, -0.2, 0, 2]], { etichetta: 'x', larghezza: 600 });
+  assert.equal(punti.length, 0);
+  assert.ok(!svg.includes('grafico__nodo'));
+  assert.ok(!svg.includes('grafico__fascia-sola'));
+  assert.match(svg, /<path class="grafico__linea" d=""/);
+  const rett = svg.match(/<rect class="grafico__da-osservare" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/);
+  assert.ok(Math.abs(+rett[1] + +rett[2] - (600 - M.destra)) < 0.02);
+});
+
 test('graficoRelativo: il cursore (linea e pallino) parte nascosto', () => {
   const { svg } = graficoRelativo(righe, { etichetta: 'x', larghezza: 600 });
   assert.match(svg, /<g class="grafico__cursore" data-cursore visibility="hidden">/);
@@ -89,14 +114,6 @@ test('settimanaVicina: si aggancia alla settimana visibile più vicina in x', ()
   assert.equal(settimanaVicina(punti, 0).w, 10);
   assert.equal(settimanaVicina(punti, 9999).w, 0);
   assert.equal(settimanaVicina([], 100), null);
-});
-
-test('settimanaIniziale: la più lontana vista, senza la 0 se ce n\'è un\'altra', () => {
-  const { punti } = graficoRelativo(righe, { etichetta: 'x', larghezza: 600 });
-  assert.equal(settimanaIniziale(punti).w, 10);
-  const solo0 = graficoRelativo([[0, 0, 0, 0, 5]], { etichetta: 'x', larghezza: 600 }).punti;
-  assert.equal(settimanaIniziale(solo0), null);
-  assert.equal(settimanaIniziale([]), null);
 });
 
 test('settimanaDaTasto: ← più lontana, → più vicina, Home/End agli estremi', () => {

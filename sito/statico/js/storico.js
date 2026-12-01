@@ -172,14 +172,23 @@ async function avvia() {
   const chiaveDi = dir => (dir === 'ritorno' ? `${scelta.meta}-${scelta.casa}` : `${scelta.casa}-${scelta.meta}`);
   const esiste = dir => {
     const [o, d] = chiaveDi(dir).split('-');
-    return haTratta(indice, o, d) && !mancanti.has(chiaveDi(dir));
+    return haTratta(indice, o, d);
   };
+  const dirDi = s => (s === 'ritorno' ? 'ritorno' : 'andata');
 
+  // I segmenti accesi: spento solo quello che sappiamo senza dati (nessuna tratta, o Andata e ritorno senza il campo).
+  // Un file che non si è caricato (rete del telefono) non spegne niente: il prossimo tocco lo richiede.
   function disponibili() {
     const andata = letti.get(chiaveDi('andata'));
     // Finché il file dell'andata non c'è (si è aperto il Ritorno) Andata e ritorno vale quanto l'andata.
     const ar = esiste('andata') && (andata ? segmenti({ andata, ritorno: null }).ar : true);
     return { ar, andata: esiste('andata'), ritorno: esiste('ritorno') };
+  }
+  // Quelli da cui si può disegnare adesso: senza i file falliti in questo giro (così il ripiego non riprova all'infinito).
+  function disegnabili() {
+    const d = disponibili();
+    for (const s of Object.keys(d)) if (mancanti.has(chiaveDi(dirDi(s)))) d[s] = false;
+    return d;
   }
 
   function aggiornaSegmenti(disp) {
@@ -196,7 +205,8 @@ async function avvia() {
   const testoPannello = (riga, unita) => {
     const t = testoSettimana(riga, unita);
     if (!t) return h`<p class="storico-settimana__vuoto">${testoNessunaSettimana(unita)}</p>`;
-    return h`<p class="storico-settimana__titolo">${t.titolo}</p><p class="storico-settimana__valore">${t.valore}</p><p class="storico-settimana__piccolo">${t.fascia} · ${t.visto}</p>`;
+    const fascia = t.fascia ? h`<p class="storico-settimana__piccolo">${t.fascia}</p>` : '';
+    return h`<p class="storico-settimana__titolo">${t.titolo}</p><p class="storico-settimana__valore">${t.valore}</p>${grezzo(fascia)}<p class="storico-settimana__piccolo">${t.visto}</p>`;
   };
 
   // Una figura: titolo (la compagnia, se c'è), grafico, riquadro della settimana, consiglio.
@@ -223,10 +233,10 @@ async function avvia() {
     if (!comprare || !figure) return;
     const mio = ++turnoComprare;
     if (!inPremium() || !file) { figure.innerHTML = ''; return; }
-    let disp = disponibili();
+    let disp = disegnabili();
     if (!disp[segmento]) segmento = segmentoIniziale(scelta.ritorno, disp);
-    aggiornaSegmenti(disp);
-    const dir = segmento === 'ritorno' ? 'ritorno' : 'andata';
+    aggiornaSegmenti(disponibili());
+    const dir = dirDi(segmento);
     let f = null;
     if (disp[segmento]) {
       figure.setAttribute('aria-busy', 'true');
@@ -238,10 +248,10 @@ async function avvia() {
       }
       if (mio !== turnoComprare) return;
       figure.removeAttribute('aria-busy');
-      // Il file è arrivato: ora si sa se Andata e ritorno c'è davvero (o se il file non si carica).
-      disp = disponibili();
+      // Il file è arrivato: ora si sa se Andata e ritorno c'è davvero (o se il file non si carica: si ripiega).
+      disp = disegnabili();
       if (!disp[segmento]) return disegnaComprare();
-      aggiornaSegmenti(disp);
+      aggiornaSegmenti(disponibili());
     }
     const unita = segmento === 'ar' ? 'weekend' : 'voli';
     intro.textContent = introQuandoComprare(unita);
@@ -282,6 +292,8 @@ async function avvia() {
 
   function scegliSegmento(s, conFuoco = false) {
     if (s === segmento) return;
+    // Un tocco è un nuovo tentativo: se il file di quel segmento non si era caricato, si richiede.
+    mancanti.delete(chiaveDi(dirDi(s)));
     segmento = s;
     aggiornaSegmenti(disponibili());
     if (conFuoco) segBottoni.find(b => b.dataset.segmento === s)?.focus();
@@ -425,6 +437,8 @@ async function avvia() {
     titolo.innerHTML = h`<span class="dato">${nomeTratta(scelta.casa, cittaMeta(scelta.meta, file.citta), scelta.ritorno)}</span> · seguita da ${plurale(file.giorni, 'giorno', 'giorni')}`;
     mostraStato(null);
     // «Quando comprare» si apre seguendo la Direzione in alto: Andata → Andata e ritorno, Ritorno → Ritorno.
+    // Una tratta (ri)aperta è un nuovo giro: i file che prima non si caricavano si possono richiedere.
+    mancanti.clear();
     segmento = segmentoIniziale(scelta.ritorno, disponibili());
     disegnaComprare().catch(e => console.warn('DoVai storico:', e));
     riempiDate();

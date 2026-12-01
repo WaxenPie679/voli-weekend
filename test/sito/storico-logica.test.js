@@ -193,7 +193,7 @@ test('destinazioni: tra due bacini la meta ha il nome del suo aeroporto, non la 
 // ---------- Grafico relativo (Quando comprare, stesso volo / stesso weekend) ----------
 import {
   SOGLIA_SETTIMANA, SETTIMANE_GRIGIE, settimaneVisibili, percorsi, scalaPercento, testoQuandoComprareRelativo,
-  testoSettimana, testoNessunaSettimana, testiInfo, segmenti, segmentoIniziale, introQuandoComprare,
+  testoSettimana, testoNessunaSettimana, testiInfo, segmenti, segmentoIniziale, introQuandoComprare, areaDaOsservare,
 } from '../../sito/statico/js/storico-logica.js';
 
 test('relativo: costanti', () => {
@@ -248,8 +248,36 @@ test('testoSettimana', () => {
   assert.equal(testoSettimana([2, 0.004, -0.1, 0.1, 3], 'voli').valore, 'di solito come nella settimana di partenza');
   const w = testoSettimana([2, -0.1, -0.2, 0.1, 4], 'weekend');
   assert.equal(w.visto, 'visto su 4 weekend');
-  assert.equal(w.fascia, 'metà dei weekend tra −20% e 10%');
+  assert.equal(w.fascia, 'metà dei weekend tra −20% e +10%');
   assert.equal(testoSettimana(null, 'voli'), null);
+});
+
+test('testoSettimana: positivi col «+», negativi col meno vero, lo 0 senza segno', () => {
+  assert.equal(testoSettimana([1, 0.05, 0.02, 0.1, 4], 'voli').fascia, 'metà dei voli tra +2% e +10%');
+  assert.equal(testoSettimana([1, -0.03, -0.08, 0, 4], 'voli').fascia, 'metà dei voli tra −8% e 0%');
+  // La frase «di solito il X% …» resta senza segno.
+  assert.equal(testoSettimana([1, 0.05, 0.02, 0.1, 4], 'voli').valore, 'di solito il 5% in più della settimana di partenza');
+});
+
+test('testoSettimana: nella settimana della partenza niente «metà dei … tra» (è sempre 0% e 0%)', () => {
+  const t = testoSettimana([0, 0, 0, 0, 7], 'weekend');
+  assert.equal(t.fascia, null);
+  assert.equal(t.visto, 'visto su 7 weekend');
+  assert.equal(t.valore, 'di solito come nella settimana di partenza');
+});
+
+test('areaDaOsservare: solo le settimane oltre la più lontana vista, fino a 12', () => {
+  const righe = [[0, 0, 0, 0, 9], [1, -0.1, -0.2, 0, 5], [5, -0.1, -0.2, 0, 2], [10, -0.2, -0.3, -0.1, 3]];
+  // Dalla 12 a metà strada tra la 11 e la 10: la 10 (vista) resta fuori dal grigio.
+  assert.deepEqual(areaDaOsservare(righe), { da: 12, a: 10.5 });
+  assert.deepEqual(areaDaOsservare([[0, 0, 0, 0, 9], [11, -0.1, -0.2, 0, 3]]), { da: 12, a: 11.5 });
+  // Nessuna settimana oltre la 0: grigio fino alla partenza.
+  assert.deepEqual(areaDaOsservare([[0, 0, 0, 0, 9], [3, -0.1, -0.2, 0, 2]]), { da: 12, a: 0 });
+  assert.deepEqual(areaDaOsservare([]), { da: 12, a: 0 });
+  assert.deepEqual(areaDaOsservare(null), { da: 12, a: 0 });
+  // Vista la 12 o oltre: niente grigio.
+  assert.equal(areaDaOsservare([[0, 0, 0, 0, 9], [12, -0.1, -0.2, 0, 3]]), null);
+  assert.equal(areaDaOsservare([[0, 0, 0, 0, 9], [15, -0.1, -0.2, 0, 3]]), null);
 });
 
 test('testoNessunaSettimana e testiInfo', () => {
