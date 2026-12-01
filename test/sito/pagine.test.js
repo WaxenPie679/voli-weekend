@@ -744,7 +744,7 @@ test('storico: H1, le tre sezioni e i testi di stato', () => {
   assert.equal(p.percorso, '/storico/');
   const testo = leggibile(p.html);
   assert.ok(p.html.includes('<h1>Storico dei prezzi dei voli del weekend</h1>'));
-  for (const t of ['Quando comprare', 'Il prezzo di un volo nel tempo', 'Quando partire', 'Da dove parti', 'Dove vuoi andare', 'Andata', 'Ritorno', 'Data di partenza',
+  for (const t of ['Quando comprare', 'Tracker volo singolo', 'Quando partire', 'Da dove parti', 'Dove vuoi andare', 'Andata', 'Ritorno', 'Data di partenza',
     'Carico i prezzi…', 'Lo storico adesso non si carica. Riprova tra un minuto.', 'Per questo aeroporto lo storico non è ancora disponibile.',
     'Da questo aeroporto non seguiamo ancora nessuna tratta.']) {
     assert.ok(testo.includes(t), `manca «${t}»`);
@@ -787,9 +787,9 @@ test('storico: un solo selettore Andata e ritorno | Andata | Ritorno, in alto; �
   assert.ok(sezione.includes('data-comprare-grafico') && sezione.includes('data-comprare-consiglio'));
 });
 
-test('storico: la terza sezione si chiama «Il prezzo di un volo nel tempo»; «Quando partire» viene prima', () => {
+test('storico: la terza sezione si chiama «Tracker volo singolo»; «Quando partire» viene prima', () => {
   const p = storico({ ...ctx, profiloEsempio: true });
-  assert.match(p.html, /<h2 id="t-volo">Il prezzo di un volo nel tempo<\/h2>/);
+  assert.match(p.html, /<h2 id="t-volo">Tracker volo singolo<\/h2>/);
   assert.ok(!p.html.includes('Tracking volo singolo'));
   const ordine = ['quando-partire', 'quando-comprare', 'un-volo'].map(id => p.html.indexOf(`id="${id}"`));
   assert.ok(ordine[0] < ordine[1] && ordine[1] < ordine[2], 'ordine dei casi d\'uso');

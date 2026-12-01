@@ -116,7 +116,7 @@ export function scegliTratta(indice, aeroporti, search, preferite = () => []) {
   return { bacino, casa, meta, ritorno: (ritorno || soloRitorno) && haTratta(indice, meta, casa), ...segnala };
 }
 
-// ---------- Tracking volo singolo ----------
+// ---------- Tracker volo singolo ----------
 
 // Da quanti giorni seguiamo un volo: dal primo cambio all'ultimo giorno raccolto, compresi.
 export function giorniSeguiti(cambi, ultimoGiorno) {

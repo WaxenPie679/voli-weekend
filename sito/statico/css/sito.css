@@ -1507,3 +1507,10 @@ html[data-profilo="premium"] .premium-chiuso { display: none; }
 .confronto__si { font-weight: 700; color: var(--moro); }
 .confronto__no { color: var(--moro-chiaro); }
 @media (max-width: 480px) { .confronto th, .confronto td { padding: 10px 8px; } .confronto td, .confronto thead th { width: 4.5rem; } }
+
+/* Tracker volo singolo: si scorre come il grafico relativo; sotto, il riquadro del giorno (audit UX, 02/12/2026). */
+.grafico--toccabile { touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.grafico--toccabile:focus { outline: none; }
+.grafico--toccabile:focus-visible { outline: 2px solid var(--ruggine); outline-offset: 3px; }
+.storico-giorno { min-height: 0; margin-top: 8px; max-width: 760px; }
+.storico-giorno__prezzo { font-family: var(--font-titolo); font-weight: 800; font-size: 1.5rem; line-height: 1.2; color: var(--ruggine); }

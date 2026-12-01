@@ -81,11 +81,11 @@ function quandoComprare(profilo) {
 </section><!-- /quando-comprare -->`;
 }
 
-// 3 · Il prezzo di un volo nel tempo (gratis): la data di partenza e la linea del prezzo di quel volo.
+// 3 · Tracker volo singolo (gratis): la data di partenza e la linea del prezzo di quel volo.
 function unVolo() {
   return h`<section class="storico-parte" id="un-volo" aria-labelledby="t-volo">
-  <h2 id="t-volo">Il prezzo di un volo nel tempo</h2>
-  <p class="storico-parte__spiega">Scegli una data di partenza: vedi come è cambiato il prezzo di quel volo.</p>
+  <h2 id="t-volo">Tracker volo singolo</h2>
+  <p class="storico-parte__spiega">Scegli una data di partenza: vedi come è cambiato il prezzo di quel volo, giorno per giorno.</p>
   <div class="filtri__campo storico-data">
     <label for="s-data">Data di partenza</label>
     <select id="s-data"></select>

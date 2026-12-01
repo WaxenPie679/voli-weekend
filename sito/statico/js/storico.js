@@ -2,7 +2,7 @@
 // - Quando comprare (solo Premium d'esempio): segue la Direzione in alto (Andata e ritorno | Andata | Ritorno); il grafico relativo
 //   (storico-grafico.js): quanto costa lo stesso volo / weekend settimana per settimana rispetto alla settimana della
 //   partenza. Si tocca o si trascina: il riquadro sotto dice la settimana. Sotto, il consiglio (testoQuandoComprareRelativo).
-// - Tracking volo singolo: la linea a gradini del prezzo di un volo da quando lo seguiamo.
+// - Tracker volo singolo: la linea a gradini del prezzo di un volo da quando lo seguiamo; si scorre giorno per giorno.
 // - Quando partire: il prezzo più basso di ogni weekend (voli.json, e in Premium anche premium.json); toccando un
 //   weekend si apre il suo biglietto.
 // La logica sta in storico-logica.js; qui solo il DOM. Il profilo lo dice data-profilo su <html> (profilo.js).
@@ -38,7 +38,10 @@ function righePrezzo(lo, hi, sy, L) {
   return valori.map(v => h`<line class="grafico__riga" x1="${M.sinistra}" x2="${L - M.destra}" y1="${sy(v)}" y2="${sy(v)}"/><text class="grafico__asse" x="${M.sinistra - 8}" y="${sy(v) + 4}" text-anchor="end">${euro(v)}</text>`).join('');
 }
 
-// Tracking volo singolo: la linea a gradini giorno per giorno; dove il volo non era in vendita la linea si interrompe.
+// Tracker volo singolo: la linea a gradini giorno per giorno; dove il volo non era in vendita la linea si interrompe.
+// Si tocca o si trascina come «Quando comprare»: il cursore va sul giorno più vicino che ha un prezzo e il riquadro
+// sotto dice giorno e prezzo. Restituisce { html, punti, iniziale }: i punti sono dal più recente al più vecchio,
+// così le frecce di rendiToccabile (← più indietro, → più avanti, Home il primo giorno, End oggi) valgono anche qui.
 function graficoVolo(punti, etichetta, larghezza) {
   const { L, A } = misure(larghezza);
   const prezzi = punti.map(p => p[1]).filter(p => p != null);
@@ -60,12 +63,30 @@ function graficoVolo(punti, etichetta, larghezza) {
   const tacche = [0, Math.floor(ultimo / 2), ultimo].filter((v, i, a) => a.indexOf(v) === i);
   const asseX = tacche.map(i => h`<text class="grafico__asse" x="${sx(i)}" y="${A - 8}" text-anchor="${i === 0 ? 'start' : i === ultimo ? 'end' : 'middle'}">${giornoBreve(punti[i][0])}</text>`).join('');
   const punto = fine == null ? '' : h`<circle class="grafico__punto" cx="${sx(ultimo)}" cy="${sy(fine)}" r="5"/>`;
-  return h`<svg class="grafico" viewBox="0 0 ${L} ${A}" role="img" aria-label="${etichetta}" preserveAspectRatio="xMidYMid meet">
+  const toccabili = punti
+    .map(([giorno, p], i) => (p == null ? null : { w: giorno, giorno, prezzo: p, x: sx(i), y: sy(p) }))
+    .filter(Boolean)
+    .reverse();
+  const html = h`<svg class="grafico grafico--toccabile" viewBox="0 0 ${L} ${A}" role="img" aria-label="${etichetta} Usa le frecce per scorrere i giorni." tabindex="0" preserveAspectRatio="xMidYMid meet">
   ${grezzo(righePrezzo(lo, hi, sy, L))}
   <path class="grafico__linea grafico__linea--gradini" d="${d}"/>
   ${grezzo(punto)}
   ${grezzo(asseX)}
+  <g class="grafico__cursore" data-cursore visibility="hidden">
+    <line class="grafico__cursore-linea" data-cursore-linea x1="0" x2="0" y1="${M.su}" y2="${A - M.giu}"/>
+    <circle class="grafico__cursore-punto" data-cursore-punto cx="0" cy="0" r="6"/>
+  </g>
 </svg>`;
+  return { html, punti: toccabili, iniziale: toccabili[0] ?? null };
+}
+
+// Il riquadro sotto il Tracker: il giorno sotto il cursore, il prezzo di quel giorno e la differenza col primo giorno.
+function testoGiornoVolo(p, primo) {
+  const diff = Math.round(p.prezzo) - Math.round(primo);
+  const confronto = diff === 0
+    ? 'Uguale al primo giorno che lo abbiamo visto.'
+    : `${diff > 0 ? '+' : '−'}${Math.abs(diff)} € rispetto al primo giorno che lo abbiamo visto (${euro(primo)}).`;
+  return h`<p class="storico-settimana__titolo">${giornoBreve(p.giorno)}</p><p class="storico-giorno__prezzo">${euro(p.prezzo)}</p><p class="storico-settimana__piccolo">${confronto}</p>`;
 }
 
 // ---------- La pagina ----------
@@ -287,7 +308,7 @@ async function avvia() {
     }
   }
 
-  // ---------- 2 · Tracking volo singolo ----------
+  // ---------- 3 · Tracker volo singolo ----------
   function opzioniDate() {
     const voci = [];
     const piuCompagnie = Object.keys(file.compagnie ?? {}).length > 1;
@@ -320,8 +341,11 @@ async function avvia() {
     const tratta = nomeTratta(scelta.casa, cittaMeta(scelta.meta, file.citta), scelta.ritorno);
     const etichetta = `${tratta}, volo ${nomeCia(cia)} del ${giornoBreve(data)}, sola andata: seguito da ${plurale(n, 'giorno', 'giorni')}, ` +
       `primo prezzo ${euro(prezzi[0])}, ${oggi == null ? 'oggi non in vendita' : `oggi ${euro(oggi)}`}, il più basso ${euro(Math.min(...prezzi))}.`;
-    volo.innerHTML = graficoVolo(punti, etichetta, volo.clientWidth);
-    notaVolo.textContent = 'Prezzo della sola andata, giorno per giorno.';
+    const g = graficoVolo(punti, etichetta, volo.clientWidth);
+    volo.innerHTML = g.html + '<div class="storico-settimana storico-giorno" data-volo-giorno aria-live="polite"></div>';
+    const riquadro = volo.querySelector('[data-volo-giorno]');
+    rendiToccabile(volo.querySelector('svg'), g.punti, p => { riquadro.innerHTML = testoGiornoVolo(p, prezzi[0]); }, g.iniziale);
+    notaVolo.textContent = 'Prezzo della sola andata. Tocca o trascina sul grafico per vedere ogni giorno.';
   }
 
   // ---------- 3 · Quando partire ----------
