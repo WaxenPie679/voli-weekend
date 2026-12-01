@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, existsSync, writeFileSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, copyFileSync, cpSync, readFileSync, existsSync, writeFileSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
 import { prepara, MSG_TITOLARE, workerPrivato } from '../../sito/build.js';
@@ -116,7 +116,7 @@ test('il contatore conosce tutte le pagine scritte da prepara', async () => {
   const { dati, out } = cartelle();
   await prepara({ cartella: dati, out, adesso: ADESSO });
   const pagine = readFileSync(join(out, '_headers'), 'utf8').split('\n')
-    .filter(r => r.startsWith('/') && !r.includes('*') && !['/voli.json', '/sitemap.xml', '/robots.txt'].includes(r));
+    .filter(r => r.startsWith('/') && !r.includes('*') && !['/voli.json', '/premium.json', '/sitemap.xml', '/robots.txt'].includes(r));
   assert.equal(pagine.length, 10);
   for (const p of pagine) assert.ok(PERCORSI.includes(p), p);
 });
@@ -177,4 +177,34 @@ test('prepara privato: il worker importa il contatore da un percorso che esiste'
   const percorsi = [...w.matchAll(/from '([^']+)'/g)].map(m => m[1]);
   assert.equal(percorsi.length, 3);
   for (const p of percorsi) assert.ok(existsSync(resolve(out, p)), p);
+});
+
+test('profilo d\'esempio: premium.json solo se acceso; lo storico sempre, con le tratte in entrambe le direzioni', async () => {
+  const { dati, out } = cartelle();
+  cpSync(new URL('./fixtures/storico/', import.meta.url), dati, { recursive: true });
+  const spento = await prepara({ cartella: dati, out, adesso: ADESSO, profiloEsempio: false });
+  assert.ok(!existsSync(join(out, 'premium.json')));
+  assert.ok(existsSync(join(out, 'storico/indice.json')));
+  assert.ok(spento.avvisi.some(a => a.includes('summary-milano')));
+  await prepara({ cartella: dati, out, adesso: ADESSO, profiloEsempio: true });
+  const p = JSON.parse(readFileSync(join(out, 'premium.json'), 'utf8'));
+  assert.equal(p.generato, ADESSO.toISOString());
+  assert.ok(Array.isArray(p.voli));
+  assert.deepEqual(p.consigli['BRI-STN|ryanair'], { rise: null, motivo: 'pochi-giorni', giorni: 20 });
+  const indice = JSON.parse(readFileSync(join(out, 'storico/indice.json'), 'utf8'));
+  assert.equal(indice.bacini.find(b => b.slug === 'puglia').pronto, true);
+  assert.equal(indice.bacini.find(b => b.slug === 'milano-bergamo').pronto, false);
+  for (const t of ['BRI-STN', 'STN-BRI', 'FCO-BRI']) assert.ok(existsSync(join(out, `storico/tratte/${t}.json`)), t);
+  const intestazioni = readFileSync(join(out, '_headers'), 'utf8');
+  assert.match(intestazioni, /^\/premium\.json\n  Cache-Control: public, max-age=300$/m);
+  assert.match(intestazioni, /^\/storico\/\*\n  Cache-Control: public, max-age=300$/m);
+});
+
+test('senza riepiloghi né premium la build non si ferma: storico con i bacini non pronti', async () => {
+  const { dati, out } = cartelle();
+  const r = await prepara({ cartella: dati, out, adesso: ADESSO });
+  const indice = JSON.parse(readFileSync(join(out, 'storico/indice.json'), 'utf8'));
+  assert.ok(indice.bacini.every(b => b.pronto === false));
+  assert.deepEqual(JSON.parse(readFileSync(join(out, 'premium.json'), 'utf8')).voli, []);
+  assert.ok(r.avvisi.some(a => a.includes('summary-roma')));
 });

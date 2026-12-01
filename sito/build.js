@@ -4,8 +4,9 @@ import { mkdir, writeFile, rm, cp, realpath, stat, readdir } from 'node:fs/promi
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { BACINI, SITO, PRIVATO } from './config.js';
+import { BACINI, SITO, PRIVATO, PROFILO_ESEMPIO } from './config.js';
 import { scaricaDati, riduci } from './dati.js';
+import { scaricaStorico, indiceStorico, trattaStorico, consigliPremium, voliPremium, tratteUniche } from './storico-dati.js';
 import { TITOLARE, puoPubblicare } from './titolare.js';
 import { pagina as home } from './pagine/home.js';
 import { pagine as bacini } from './pagine/bacino.js';
@@ -57,12 +58,12 @@ function sitemap(pagine) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${righe.join('\n')}\n</urlset>\n`;
 }
 
-// Le pagine (e i file dati) stanno 5 minuti in cache; css, js, caratteri e immagini un'ora.
+// Le pagine (e i file dati, storico compreso) stanno 5 minuti in cache; css, js, caratteri e immagini un'ora.
 // Niente "immutable": il foglio di stile e esplora.js hanno la versione nel link (parti/versione.js), gli altri file no.
 function intestazioni(pagine) {
   const breve = 'Cache-Control: public, max-age=300';
   const lungo = 'Cache-Control: public, max-age=3600';
-  const blocchi = [...pagine.map(p => p.percorso), '/voli.json', '/sitemap.xml', '/robots.txt'].map(p => `${p}\n  ${breve}`);
+  const blocchi = [...pagine.map(p => p.percorso), '/voli.json', '/premium.json', '/storico/*', '/sitemap.xml', '/robots.txt'].map(p => `${p}\n  ${breve}`);
   for (const d of ['css', 'js', 'caratteri', 'img']) blocchi.push(`/${d}/*\n  ${lungo}`);
   // Per tutto il sito: il browser non indovina il tipo dei file e ai siti esterni va solo il dominio.
   blocchi.push('/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin');
@@ -130,7 +131,17 @@ ${instrada}    if (!(await autorizzato(request))) {
 `;
 }
 
-export async function prepara({ cartella, out = join(QUI, 'dist'), adesso = new Date(), pubblica = false, titolare = TITOLARE, privato = PRIVATO, password = process.env.SITO_PASSWORD || '' } = {}) {
+// Storico e Premium non fermano mai la build: se non si scaricano, lo storico dice che i bacini non sono pronti.
+async function storicoOVuoto(cartella) {
+  try {
+    return await scaricaStorico({ cartella });
+  } catch {
+    const tutti = BACINI.flatMap(b => b.riepiloghi);
+    return { riepiloghi: Object.fromEntries(tutti.map(r => [r, null])), premium: Object.fromEntries(BACINI.flatMap(b => b.premium).map(n => [n, null])) };
+  }
+}
+
+export async function prepara({ cartella, out = join(QUI, 'dist'), adesso = new Date(), pubblica = false, titolare = TITOLARE, privato = PRIVATO, profiloEsempio = PROFILO_ESEMPIO, password = process.env.SITO_PASSWORD || '' } = {}) {
   if (pubblica && !puoPubblicare(titolare, privato)) throw new Error(MSG_TITOLARE);
   const grezzi = await scaricaDati({ cartella });
   const { voli, bacini: stati, scartati } = riduci(grezzi, { adesso });
@@ -138,6 +149,10 @@ export async function prepara({ cartella, out = join(QUI, 'dist'), adesso = new 
   for (const b of BACINI) if (!stati[b.slug].pronto) avvisi.push(`Bacino «${b.nome}» senza dati freschi: la pagina dice che stiamo iniziando a seguirlo.`);
   if (!BACINI.some(b => stati[b.slug].pronto)) throw new Error('Nessun bacino ha dati freschi: il sito non si prepara.');
   if (scartati > 0) avvisi.push(`${scartati} itinerari malformati o con scalo saltati.`);
+  const storico = await storicoOVuoto(cartella);
+  for (const [ramo, r] of Object.entries(storico.riepiloghi)) if (!r) avvisi.push(`Riepilogo dello storico «${ramo}» mancante: il suo bacino dice che lo storico parte stanotte.`);
+  const voliNotte = profiloEsempio ? voliPremium(storico.premium, { adesso, voliOrari: voli }) : [];
+  if (profiloEsempio) for (const [nome, f] of Object.entries(storico.premium)) if (!f) avvisi.push(`File Premium «${nome}» mancante.`);
 
   const ctx = { voli, bacini: stati, adesso };
   const pagine = [home(ctx), ...bacini(ctx), premium(ctx), ...servizio(ctx), errore(ctx)];
@@ -149,6 +164,9 @@ export async function prepara({ cartella, out = join(QUI, 'dist'), adesso = new 
   for (const p of pagine) await scrivi(fuori, fileDi(p.percorso), p.html);
   const elencoBacini = BACINI.map(({ slug, nome, aeroporti }) => ({ slug, nome, aeroporti }));
   await scrivi(fuori, 'voli.json', JSON.stringify({ generato: adesso.toISOString(), bacini: elencoBacini, voli }));
+  if (profiloEsempio) await scrivi(fuori, 'premium.json', JSON.stringify({ generato: adesso.toISOString(), voli: voliNotte, consigli: consigliPremium(storico.riepiloghi) }));
+  await scrivi(fuori, 'storico/indice.json', JSON.stringify(indiceStorico(storico.riepiloghi)));
+  for (const [k, f] of tratteUniche(storico.riepiloghi)) await scrivi(fuori, `storico/tratte/${k}.json`, JSON.stringify(trattaStorico(f)));
   await scrivi(fuori, MARCATORE, 'Cartella prodotta da sito/build.js: si può svuotare e rifare.\n');
   await scrivi(fuori, 'sitemap.xml', sitemap(pagine));
   await scrivi(fuori, 'robots.txt', privato ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nAllow: /\n\nSitemap: ${SITO}/sitemap.xml\n`);

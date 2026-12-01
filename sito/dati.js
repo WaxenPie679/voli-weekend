@@ -11,7 +11,7 @@ const METE_MAX = 8;
 
 // Orari locali senza fuso, letti entrambi come UTC: la differenza resta giusta perché
 // arrivo e partenza sono nello stesso fuso, quello della destinazione.
-function minutiTra(da, a) {
+export function minutiTra(da, a) {
   return Math.round((Date.parse(a + 'Z') - Date.parse(da + 'Z')) / MINUTO_MS);
 }
 
@@ -154,7 +154,7 @@ export function riduci(grezzi, { adesso }) {
   return { voli, bacini, scartati };
 }
 
-async function leggi(percorsoOUrl, daCartella) {
+export async function leggi(percorsoOUrl, daCartella) {
   try {
     const testo = daCartella
       ? await readFile(percorsoOUrl, 'utf8')

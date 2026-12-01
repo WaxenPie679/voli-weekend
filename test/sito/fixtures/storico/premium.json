@@ -1,0 +1,64 @@
+{
+ "generatedAt": "2026-12-01T06:16:56.210Z",
+ "day": "2026-12-01",
+ "entries": [
+  {
+   "id": "storico|lungo|BRI|FCO|2026-12-12",
+   "kind": "lungo",
+   "origin": "BRI",
+   "destination": {
+    "code": "FCO",
+    "city": "Roma",
+    "country": "Italia"
+   },
+   "saturday": "2026-12-12",
+   "weekend": "2026-12-11",
+   "price": 29.98,
+   "out": {
+    "date": "2026-12-12",
+    "airline": "ryanair",
+    "time": "17:55-19:05",
+    "price": 14.99,
+    "seenOn": "2026-12-01",
+    "bookingUrl": "https://www.ryanair.com/it/it/trip/flights/select?adults=1&teens=0&children=0&infants=0&dateOut=2026-12-12&isReturn=false&originIata=BRI&destinationIata=FCO"
+   },
+   "back": {
+    "date": "2026-12-14",
+    "airline": "ryanair",
+    "time": "05:55-07:05",
+    "price": 14.99,
+    "seenOn": "2026-12-01",
+    "bookingUrl": "https://www.ryanair.com/it/it/trip/flights/select?adults=1&teens=0&children=0&infants=0&dateOut=2026-12-14&isReturn=false&originIata=FCO&destinationIata=BRI"
+   }
+  },
+  {
+   "id": "storico|weekend|BRI|STN|2027-03-06",
+   "kind": "weekend",
+   "origin": "BRI",
+   "destination": {
+    "code": "STN",
+    "city": "Londra",
+    "country": "Regno Unito"
+   },
+   "saturday": "2027-03-06",
+   "weekend": "2027-03-05",
+   "price": 114.02,
+   "out": {
+    "date": "2027-03-05",
+    "airline": "ryanair",
+    "time": "21:45-23:40",
+    "price": 38.03,
+    "seenOn": "2026-12-01",
+    "bookingUrl": "https://www.ryanair.com/it/it/trip/flights/select?adults=1&teens=0&children=0&infants=0&dateOut=2027-03-05&isReturn=false&originIata=BRI&destinationIata=STN"
+   },
+   "back": {
+    "date": "2027-03-07",
+    "airline": "ryanair",
+    "time": "10:55-14:45",
+    "price": 75.99,
+    "seenOn": "2026-12-01",
+    "bookingUrl": "https://www.ryanair.com/it/it/trip/flights/select?adults=1&teens=0&children=0&infants=0&dateOut=2027-03-07&isReturn=false&originIata=STN&destinationIata=BRI"
+   }
+  }
+ ]
+}
