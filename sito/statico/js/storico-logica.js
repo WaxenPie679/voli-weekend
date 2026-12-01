@@ -113,7 +113,7 @@ export function scegliTratta(indice, aeroporti, search) {
   return { bacino, casa, meta, ritorno: (ritorno || soloRitorno) && haTratta(indice, meta, casa), ...segnala };
 }
 
-// ---------- Un volo alla volta ----------
+// ---------- Tracking volo singolo ----------
 
 // Da quanti giorni seguiamo un volo: dal primo cambio all'ultimo giorno raccolto, compresi.
 export function giorniSeguiti(cambi, ultimoGiorno) {
@@ -260,9 +260,11 @@ export function percorsi(righe, sx, sy) {
 }
 
 // L'asse in percento: copre ogni p25/p75 e lo 0, a multipli del passo (10 se l'escursione è fino a 60, altrimenti 20).
+// I valori si arrotondano al decimo di punto prima di floor/ceil: 0,30000000000000004 × 100 non deve dare una tacca in più.
 export function scalaPercento(righe) {
   const valori = [0];
-  for (const r of righe ?? []) valori.push(r[2] * 100, r[3] * 100);
+  const pc = x => Math.round(x * 1000) / 10;
+  for (const r of righe ?? []) valori.push(pc(r[2]), pc(r[3]));
   const passo0 = Math.max(...valori) - Math.min(...valori) <= 60 ? 10 : 20;
   const lo = Math.floor(Math.min(...valori) / passo0) * passo0;
   const hi = Math.ceil(Math.max(...valori) / passo0) * passo0;
@@ -306,6 +308,11 @@ export function testoSettimana(riga, unita) {
 
 export const testoNessunaSettimana = unita =>
   `Ancora nessuna settimana vista su almeno ${SOGLIA_SETTIMANA} ${unita}: il grafico parte quando i primi ${unita} seguiti arrivano alla partenza.`;
+
+// La frase sopra il grafico: stesso volo (Andata, Ritorno) o stesso weekend (Andata e ritorno).
+export const introQuandoComprare = unita => (unita === 'weekend'
+  ? 'Come cambia il prezzo dello stesso weekend, andata e ritorno, prima della partenza.'
+  : 'Come cambia il prezzo dello stesso volo prima della partenza.');
 
 // Il riquadro «come si legge», chiuso finché non si tocca.
 export function testiInfo(unita) {

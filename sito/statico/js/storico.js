@@ -1,7 +1,8 @@
 // La pagina «Storico prezzi» nel browser: sceglie la tratta, carica il suo file di storico/ e disegna le tre parti.
-// - Quando comprare (solo Premium d'esempio): per compagnia la curva del prezzo tipico prima della partenza, con la
-//   fascia dove cade la metà dei prezzi, e sotto la frase del consiglio (testoQuandoComprare).
-// - Un volo alla volta: la linea a gradini del prezzo di un volo da quando lo seguiamo.
+// - Quando comprare (solo Premium d'esempio): tre segmenti (Andata e ritorno | Andata | Ritorno) e il grafico relativo
+//   (storico-grafico.js): quanto costa lo stesso volo / weekend settimana per settimana rispetto alla settimana della
+//   partenza. Si tocca o si trascina: il riquadro sotto dice la settimana. Sotto, il consiglio (testoQuandoComprareRelativo).
+// - Tracking volo singolo: la linea a gradini del prezzo di un volo da quando lo seguiamo.
 // - Quando partire: il prezzo più basso di ogni weekend (voli.json, e in Premium anche premium.json); toccando un
 //   weekend si apre il suo biglietto.
 // La logica sta in storico-logica.js; qui solo il DOM. Il profilo lo dice data-profilo su <html> (profilo.js).
@@ -10,9 +11,12 @@ import { giornoBreve, MESI, plurale, CITTA_DI_PARTENZA } from './formati.js';
 import { biglietto } from './biglietto-html.js';
 import { daPartire, fondiVoli } from './logica.js';
 import {
-  rigaStato, testoQuandoComprare, nomeTratta, cittaMeta, destinazioni, haTratta, scegliTratta, giorniSeguiti,
-  weekendDaMostrare, piuEconomico, scale, priceDomain, curvePaths, stepPoints, upcomingDepartures,
+  rigaStato, nomeTratta, cittaMeta, destinazioni, haTratta, scegliTratta, giorniSeguiti,
+  weekendDaMostrare, piuEconomico, scale, priceDomain, stepPoints, upcomingDepartures,
+  settimaneVisibili, testoQuandoComprareRelativo, testoSettimana, testoNessunaSettimana, testiInfo, introQuandoComprare,
+  segmenti, segmentoIniziale,
 } from './storico-logica.js';
+import { M, misure, graficoRelativo, rendiToccabile } from './storico-grafico.js';
 
 const radice = document.documentElement;
 const pagina = document.querySelector('.storico');
@@ -30,44 +34,13 @@ async function leggi(url) {
 
 // ---------- Grafici SVG ----------
 
-// Il disegno (viewBox) è largo quanto il suo posto sulla pagina, così le scritte restano a 12 px anche sul telefono.
-const M = { su: 14, destra: 14, giu: 30, sinistra: 48 };
-const misure = larghezza => {
-  const L = Math.round(Math.min(760, Math.max(280, larghezza || 600)));
-  return { L, A: L < 480 ? 200 : 240 };
-};
-
 // Le tre righe orizzontali dei prezzi, con l'etichetta a sinistra.
 function righePrezzo(lo, hi, sy, L) {
   const valori = [lo, (lo + hi) / 2, hi];
   return valori.map(v => h`<line class="grafico__riga" x1="${M.sinistra}" x2="${L - M.destra}" y1="${sy(v)}" y2="${sy(v)}"/><text class="grafico__asse" x="${M.sinistra - 8}" y="${sy(v) + 4}" text-anchor="end">${euro(v)}</text>`).join('');
 }
 
-// Quando comprare: x = settimane prima della partenza (a sinistra le più lontane, a destra la partenza).
-// Le tacche dell'asse orizzontale stanno a 80 px l'una dall'altra almeno: «partenza» a destra, le settimane verso sinistra.
-function graficoCurva(curva, etichetta, larghezza) {
-  const { L, A } = misure(larghezza);
-  const righe = [...curva].sort((a, b) => b[0] - a[0]);
-  const lontana = righe[0][0];
-  const [lo, hi] = priceDomain(righe.flatMap(r => [r[2], r[3]]));
-  const sx = scale(lontana, 0, M.sinistra, L - M.destra);
-  const sy = scale(lo, hi, A - M.giu, M.su);
-  const { line, band } = curvePaths(righe, sx, sy);
-  const quante = Math.max(2, Math.floor((L - M.sinistra - M.destra) / 80));
-  const passo = Math.max(1, Math.ceil(lontana / (quante - 1)));
-  const tacche = [];
-  for (let w = 0; w <= lontana; w += passo) tacche.push(w);
-  const ancora = w => (w === 0 ? 'end' : sx(w) - M.sinistra < 30 ? 'start' : 'middle');
-  const asseX = tacche.map(w => h`<text class="grafico__asse" x="${sx(w)}" y="${A - 8}" text-anchor="${ancora(w)}">${w === 0 ? 'partenza' : `${w} sett.`}</text>`).join('');
-  return h`<svg class="grafico" viewBox="0 0 ${L} ${A}" role="img" aria-label="${etichetta}" preserveAspectRatio="xMidYMid meet">
-  ${grezzo(righePrezzo(lo, hi, sy, L))}
-  <path class="grafico__fascia" d="${band}"/>
-  <path class="grafico__linea" d="${line}"/>
-  ${grezzo(asseX)}
-</svg>`;
-}
-
-// Un volo alla volta: la linea a gradini giorno per giorno; dove il volo non era in vendita la linea si interrompe.
+// Tracking volo singolo: la linea a gradini giorno per giorno; dove il volo non era in vendita la linea si interrompe.
 function graficoVolo(punti, etichetta, larghezza) {
   const { L, A } = misure(larghezza);
   const prezzi = punti.map(p => p[1]).filter(p => p != null);
@@ -145,9 +118,16 @@ async function avvia() {
   let file = null;
   let turno = 0;
   const tratte = new Map();
+  // I file già arrivati (per sapere subito quali segmenti di «Quando comprare» ci sono) e quelli che non si caricano.
+  const letti = new Map();
+  const mancanti = new Set();
   const trattaFile = (o, d) => {
     const k = `${o}-${d}`;
-    if (!tratte.has(k)) tratte.set(k, leggi(`/storico/tratte/${k}.json`).catch(e => { tratte.delete(k); throw e; }));
+    if (!tratte.has(k)) {
+      tratte.set(k, leggi(`/storico/tratte/${k}.json`)
+        .then(f => { letti.set(k, f); return f; })
+        .catch(e => { tratte.delete(k); throw e; }));
+    }
     return tratte.get(k);
   };
 
@@ -180,32 +160,149 @@ async function avvia() {
   }
 
   // ---------- 1 · Quando comprare (Premium) ----------
-  function disegnaComprare() {
-    if (!comprare) return;
-    if (!inPremium() || !file) { comprare.innerHTML = ''; return; }
-    const tratta = nomeTratta(scelta.casa, cittaMeta(scelta.meta, file.citta), scelta.ritorno);
-    const conCurva = Object.entries(file.compagnie ?? {}).filter(([, c]) => c.curva?.length);
-    // Due compagnie stanno affiancate da computer (CSS, da 900 px): ognuna ha metà del posto.
-    const affiancate = conCurva.length > 1 && matchMedia('(min-width: 900px)').matches;
-    const posto = affiancate ? (comprare.clientWidth - 28) / 2 : comprare.clientWidth;
-    comprare.classList.toggle('storico-comprare--due', conCurva.length > 1);
-    const parti = conCurva.map(([cia, c]) => {
-      const righe = [...c.curva].sort((a, b) => b[0] - a[0]);
-      const lontana = righe[0];
-      const vicina = righe.at(-1);
-      const etichetta = `${nomeCia(cia)}, ${tratta}, sola andata: a ${lontana[0]} settimane dalla partenza di solito ${euro(lontana[1])}, ${vicina[0] === 0 ? 'nella settimana della partenza' : `a ${vicina[0]} settimane`} ${euro(vicina[1])}.`;
-      return h`<figure class="storico-figura">
-  <figcaption class="storico-figura__titolo">${nomeCia(cia)}</figcaption>
-  ${grezzo(graficoCurva(c.curva, etichetta, posto))}
-  <p class="storico-consiglio">${testoQuandoComprare(c, file.giorni)}</p>
-</figure>`;
-    });
-    comprare.innerHTML = parti.length
-      ? h`<p class="storico-parte__spiega">Prezzo di sola andata, settimana per settimana prima della partenza: la linea è il prezzo di solito, la fascia è dove cade la metà dei prezzi.</p>${grezzo(parti.join(''))}`
-      : h`<p class="storico-nota">${testoQuandoComprare({}, file.giorni)}</p>`;
+  // Andata e ritorno e Andata usano il file casa→meta, Ritorno quello meta→casa: l'altro file si chiede quando serve
+  // (trattaFile lo tiene in cache). Un segmento senza file, o Andata e ritorno senza il campo, è spento.
+  const segGruppo = comprare?.querySelector('[data-comprare-segmenti]');
+  const segBottoni = segGruppo ? [...segGruppo.querySelectorAll('[data-segmento]')] : [];
+  const intro = comprare?.querySelector('[data-comprare-intro]');
+  const infoTesto = comprare?.querySelector('[data-comprare-info-testo]');
+  const figure = comprare?.querySelector('[data-comprare-figure]');
+  let segmento = 'ar';
+  let turnoComprare = 0;
+  const chiaveDi = dir => (dir === 'ritorno' ? `${scelta.meta}-${scelta.casa}` : `${scelta.casa}-${scelta.meta}`);
+  const esiste = dir => {
+    const [o, d] = chiaveDi(dir).split('-');
+    return haTratta(indice, o, d) && !mancanti.has(chiaveDi(dir));
+  };
+
+  function disponibili() {
+    const andata = letti.get(chiaveDi('andata'));
+    // Finché il file dell'andata non c'è (si è aperto il Ritorno) Andata e ritorno vale quanto l'andata.
+    const ar = esiste('andata') && (andata ? segmenti({ andata, ritorno: null }).ar : true);
+    return { ar, andata: esiste('andata'), ritorno: esiste('ritorno') };
   }
 
-  // ---------- 2 · Un volo alla volta ----------
+  function aggiornaSegmenti(disp) {
+    for (const b of segBottoni) {
+      const s = b.dataset.segmento;
+      const scelto = s === segmento;
+      b.setAttribute('aria-checked', String(scelto));
+      b.tabIndex = scelto ? 0 : -1;
+      b.disabled = !disp[s];
+      b.setAttribute('aria-disabled', String(!disp[s]));
+    }
+  }
+
+  const testoPannello = (riga, unita) => {
+    const t = testoSettimana(riga, unita);
+    if (!t) return h`<p class="storico-settimana__vuoto">${testoNessunaSettimana(unita)}</p>`;
+    return h`<p class="storico-settimana__titolo">${t.titolo}</p><p class="storico-settimana__valore">${t.valore}</p><p class="storico-settimana__piccolo">${t.fascia} · ${t.visto}</p>`;
+  };
+
+  // Una figura: titolo (la compagnia, se c'è), grafico, riquadro della settimana, consiglio.
+  // Senza il campo `relativa` (file di prima della raccolta nuova) niente grafico: lo dice la nota.
+  function figura({ titolo, righe, consiglio, unita, chi, posto }) {
+    const testa = titolo ? h`<figcaption class="storico-figura__titolo">${titolo}</figcaption>` : '';
+    if (!Array.isArray(righe)) {
+      return { html: h`<figure class="storico-figura" data-figura>${grezzo(testa)}<p class="storico-nota">Il grafico arriva con la raccolta di stanotte.</p></figure>` };
+    }
+    const lontana = settimaneVisibili(righe).filter(r => r[0] > 0).at(-1) ?? null;
+    const t = testoSettimana(lontana, unita);
+    const etichetta = `${chi}: ${t ? `${t.titolo}, ${t.valore}, ${t.fascia}.` : testoNessunaSettimana(unita)}`;
+    const { svg, punti } = graficoRelativo(righe, { etichetta, larghezza: posto });
+    const html = h`<figure class="storico-figura" data-figura>
+  ${grezzo(testa)}
+  <div class="storico-figura__grafico" data-comprare-grafico>${grezzo(svg)}</div>
+  <div class="storico-settimana" data-comprare-settimana aria-live="polite">${grezzo(testoPannello(lontana, unita))}</div>
+  <p class="storico-consiglio" data-comprare-consiglio>${testoQuandoComprareRelativo(consiglio)}</p>
+</figure>`;
+    return { html, punti, iniziale: punti.find(p => p.w === lontana?.[0]) ?? null, unita };
+  }
+
+  async function disegnaComprare() {
+    if (!comprare || !figure) return;
+    const mio = ++turnoComprare;
+    if (!inPremium() || !file) { figure.innerHTML = ''; return; }
+    let disp = disponibili();
+    if (!disp[segmento]) segmento = segmentoIniziale(scelta.ritorno, disp);
+    aggiornaSegmenti(disp);
+    const dir = segmento === 'ritorno' ? 'ritorno' : 'andata';
+    let f = null;
+    if (disp[segmento]) {
+      figure.setAttribute('aria-busy', 'true');
+      try {
+        f = await trattaFile(...chiaveDi(dir).split('-'));
+      } catch (e) {
+        console.warn('DoVai storico:', e);
+        mancanti.add(chiaveDi(dir));
+      }
+      if (mio !== turnoComprare) return;
+      figure.removeAttribute('aria-busy');
+      // Il file è arrivato: ora si sa se Andata e ritorno c'è davvero (o se il file non si carica).
+      disp = disponibili();
+      if (!disp[segmento]) return disegnaComprare();
+      aggiornaSegmenti(disp);
+    }
+    const unita = segmento === 'ar' ? 'weekend' : 'voli';
+    intro.textContent = introQuandoComprare(unita);
+    infoTesto.innerHTML = testiInfo(unita).map(t => h`<p>${t}</p>`).join('');
+    const tratta = nomeTratta(scelta.casa, cittaMeta(scelta.meta, f?.citta ?? file.citta), segmento === 'ritorno');
+    let parti = [];
+    if (!f) {
+      parti = [{ html: h`<p class="storico-nota">Per questa tratta non abbiamo ancora questi prezzi.</p>` }];
+    } else if (segmento === 'ar') {
+      parti = [figura({ righe: f.andataRitorno?.relativa, consiglio: f.andataRitorno, unita, chi: `Andata e ritorno, ${tratta}`, posto: figure.clientWidth })];
+    } else {
+      const compagnie = Object.entries(f.compagnie ?? {});
+      const conCampo = compagnie.filter(([, c]) => Array.isArray(c.relativa));
+      // Due compagnie stanno affiancate da computer (CSS, da 900 px): ognuna ha metà del posto.
+      const affiancate = compagnie.length > 1 && matchMedia('(min-width: 900px)').matches;
+      const posto = affiancate ? (figure.clientWidth - 28) / 2 : figure.clientWidth;
+      parti = conCampo.length
+        ? compagnie.map(([cia, c]) => figura({ titolo: nomeCia(cia), righe: c.relativa, consiglio: c.consiglioRelativo, unita, chi: `${nomeCia(cia)}, ${tratta}, sola andata`, posto }))
+        : [{ html: h`<p class="storico-nota">Il grafico arriva con la raccolta di stanotte.</p>` }];
+    }
+    figure.classList.toggle('storico-figure--due', parti.length > 1);
+    figure.innerHTML = parti.map(x => x.html).join('');
+    const elementi = figure.querySelectorAll('[data-figura]');
+    parti.forEach((x, n) => {
+      const el = elementi[n];
+      const svg = el?.querySelector('svg.grafico--relativo');
+      if (!svg) return;
+      const pannello = el.querySelector('[data-comprare-settimana]');
+      rendiToccabile(svg, x.punti, p => { pannello.innerHTML = testoPannello(p.riga, x.unita); }, x.iniziale);
+    });
+    // Aperto il Ritorno, il file dell'andata si chiede dopo il disegno: dice se Andata e ritorno ha i dati.
+    if (esiste('andata') && !letti.has(chiaveDi('andata'))) {
+      trattaFile(...chiaveDi('andata').split('-'))
+        .catch(() => mancanti.add(chiaveDi('andata')))
+        .then(() => { if (mio === turnoComprare) aggiornaSegmenti(disponibili()); });
+    }
+  }
+
+  function scegliSegmento(s, conFuoco = false) {
+    if (s === segmento) return;
+    segmento = s;
+    aggiornaSegmenti(disponibili());
+    if (conFuoco) segBottoni.find(b => b.dataset.segmento === s)?.focus();
+    disegnaComprare().catch(e => console.warn('DoVai storico:', e));
+  }
+  segGruppo?.addEventListener('click', ev => {
+    const b = ev.target.closest?.('[data-segmento]');
+    if (b && !b.disabled) scegliSegmento(b.dataset.segmento);
+  });
+  // Come un radiogroup: le frecce passano al segmento acceso vicino e lo scelgono.
+  segGruppo?.addEventListener('keydown', ev => {
+    const avanti = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+    if (!avanti) return;
+    ev.preventDefault();
+    const accesi = segBottoni.filter(b => !b.disabled);
+    const i = accesi.findIndex(b => b.dataset.segmento === segmento);
+    const prossimo = accesi[(i + avanti + accesi.length) % accesi.length];
+    if (prossimo) scegliSegmento(prossimo.dataset.segmento, true);
+  });
+
+  // ---------- 2 · Tracking volo singolo ----------
   function opzioniDate() {
     const voci = [];
     const piuCompagnie = Object.keys(file.compagnie ?? {}).length > 1;
@@ -327,7 +424,9 @@ async function avvia() {
     avviso.textContent = scelta.nonSeguita ? `Questa tratta non la seguiamo ancora: ecco la prima che seguiamo da ${CITTA_DI_PARTENZA[scelta.casa] ?? scelta.casa}.` : '';
     titolo.innerHTML = h`<span class="dato">${nomeTratta(scelta.casa, cittaMeta(scelta.meta, file.citta), scelta.ritorno)}</span> · seguita da ${plurale(file.giorni, 'giorno', 'giorni')}`;
     mostraStato(null);
-    disegnaComprare();
+    // «Quando comprare» si apre seguendo la Direzione in alto: Andata → Andata e ritorno, Ritorno → Ritorno.
+    segmento = segmentoIniziale(scelta.ritorno, disponibili());
+    disegnaComprare().catch(e => console.warn('DoVai storico:', e));
     riempiDate();
     disegnaVolo();
     disegnaPartire();
@@ -352,7 +451,7 @@ async function avvia() {
   async function ridisegna() {
     if (inPremium() && !premiumDati) premiumDati = (await window.dovaiPremium?.()) ?? null;
     if (!file) return;
-    disegnaComprare();
+    await disegnaComprare();
     disegnaPartire();
   }
   document.addEventListener('dovai:profilo', ev => ev.detail?.attese?.push(ridisegna()));
@@ -365,7 +464,7 @@ async function avvia() {
     attesa = setTimeout(() => {
       if (!file || volo.clientWidth === largo) return;
       largo = volo.clientWidth;
-      disegnaComprare();
+      disegnaComprare().catch(e => console.warn('DoVai storico:', e));
       disegnaVolo();
     }, 150);
   });

@@ -5,6 +5,7 @@ import { h, grezzo, lucchetto } from '../statico/js/html.js';
 import { BACINI, AEROPORTI_NOMI, KIWI_AFFILIATO, PROFILO_ESEMPIO } from '../config.js';
 import { linkGuardaPremium } from '../parti/riquadri.js';
 import { versione } from '../parti/versione.js';
+import { testiInfo, introQuandoComprare } from '../statico/js/storico-logica.js';
 import { documento, apertura } from './comune.js';
 
 export const SCRIPT_STORICO = `<script type="module" src="/js/storico.js?v=${versione('js/storico.js')}" defer></script>`;
@@ -43,7 +44,32 @@ function scelta() {
 </form>`;
 }
 
-// 1 · Quando comprare. In Gratis il riquadro col lucchetto; in Premium storico.js mette i grafici in [data-comprare].
+// Il pezzo Premium di «Quando comprare»: i tre segmenti, la frase, il riquadro «Come leggere il grafico» e una figura
+// vuota (grafico, riquadro della settimana, consiglio) che storico.js riempie e, in Andata/Ritorno, ripete per compagnia.
+// Si apre su Andata e ritorno (storico.js lo cambia se la tratta o ?dir= lo chiedono). Nessun grafico preparato qui.
+function comprarePremium() {
+  const segmento = (valore, testo, scelto) =>
+    h`<button class="segmento" type="button" role="radio" data-segmento="${valore}" aria-checked="${String(scelto)}" tabindex="${scelto ? '0' : '-1'}">${testo}</button>`;
+  return h`<div class="storico-comprare se-premium" data-comprare>
+    <div class="segmenti segmenti--tre storico-segmenti" role="radiogroup" aria-label="Quale prezzo" data-comprare-segmenti>
+      ${grezzo(segmento('ar', 'Andata e ritorno', true))}${grezzo(segmento('andata', 'Andata', false))}${grezzo(segmento('ritorno', 'Ritorno', false))}
+    </div>
+    <p class="storico-parte__spiega" data-comprare-intro>${introQuandoComprare('weekend')}</p>
+    <details class="storico-info" data-comprare-info>
+      <summary>Come leggere il grafico</summary>
+      <div class="storico-info__testo" data-comprare-info-testo>${grezzo(testiInfo('weekend').map(t => h`<p>${t}</p>`).join(''))}</div>
+    </details>
+    <div class="storico-figure" data-comprare-figure>
+      <figure class="storico-figura" data-figura>
+        <div class="storico-figura__grafico" data-comprare-grafico></div>
+        <div class="storico-settimana" data-comprare-settimana aria-live="polite"></div>
+        <p class="storico-consiglio" data-comprare-consiglio></p>
+      </figure>
+    </div>
+  </div>`;
+}
+
+// 1 · Quando comprare. In Gratis il riquadro col lucchetto; in Premium storico.js disegna nel pezzo [data-comprare].
 function quandoComprare(profilo) {
   return h`<section class="storico-parte" id="quando-comprare" aria-labelledby="t-comprare">
   <h2 id="t-comprare">Quando comprare <span class="se-gratis">${grezzo(lucchetto('Premium', { nascosto: ' (solo Premium)' }))}</span>${grezzo(profilo ? ' <span class="etichetta-premium se-premium">Premium</span>' : '')}</h2>
@@ -55,14 +81,14 @@ function quandoComprare(profilo) {
     </p>
     ${grezzo(profilo ? linkGuardaPremium({ sulPosto: true }) : '')}
   <!-- /gratis --></div>
-  ${grezzo(profilo ? '<div class="storico-comprare se-premium" data-comprare></div>' : '')}
+  ${grezzo(profilo ? comprarePremium() : '')}
 </section><!-- /quando-comprare -->`;
 }
 
-// 2 · Un volo alla volta (gratis): la data di partenza e la linea del prezzo di quel volo.
+// 2 · Tracking volo singolo (gratis): la data di partenza e la linea del prezzo di quel volo.
 function unVolo() {
   return h`<section class="storico-parte" id="un-volo" aria-labelledby="t-volo">
-  <h2 id="t-volo">Un volo alla volta</h2>
+  <h2 id="t-volo">Tracking volo singolo</h2>
   <p class="storico-parte__spiega">Scegli una data: vedi come è cambiato il prezzo di quel volo da quando lo seguiamo.</p>
   <div class="filtri__campo storico-data">
     <label for="s-data">Data di partenza</label>

@@ -684,7 +684,7 @@ test('profilo: la mappa degli import versiona ogni modulo del browser, prima di 
   const mappa = html.match(/<script type="importmap">([\s\S]*?)<\/script>/)?.[1];
   assert.ok(mappa, 'manca la mappa degli import');
   const { imports } = JSON.parse(mappa);
-  for (const f of ['esplora', 'profilo', 'profilo-logica', 'premium-dati', 'biglietto-html', 'logica', 'formati', 'html', 'conta', 'storico', 'storico-logica']) {
+  for (const f of ['esplora', 'profilo', 'profilo-logica', 'premium-dati', 'biglietto-html', 'logica', 'formati', 'html', 'conta', 'storico', 'storico-logica', 'storico-grafico']) {
     assert.match(imports[`/js/${f}.js`] ?? '', new RegExp(`^/js/${f}\\.js\\?v=[0-9a-f]{10}$`), f);
   }
   assert.ok(html.indexOf('type="importmap"') < html.indexOf('<script type="module"'), 'la mappa deve venire prima');
@@ -744,7 +744,7 @@ test('storico: H1, le tre sezioni e i testi di stato', () => {
   assert.equal(p.percorso, '/storico/');
   const testo = leggibile(p.html);
   assert.ok(p.html.includes('<h1>Storico dei prezzi dei voli del weekend</h1>'));
-  for (const t of ['Quando comprare', 'Un volo alla volta', 'Quando partire', 'Da dove parti', 'Dove vuoi andare', 'Andata', 'Ritorno', 'Data di partenza',
+  for (const t of ['Quando comprare', 'Tracking volo singolo', 'Quando partire', 'Da dove parti', 'Dove vuoi andare', 'Andata', 'Ritorno', 'Data di partenza',
     'Carico i prezzi…', 'Lo storico adesso non si carica. Riprova tra un minuto.', 'Lo storico di questo bacino parte stanotte.',
     'Da questo aeroporto non seguiamo ancora nessuna tratta.']) {
     assert.ok(testo.includes(t), `manca «${t}»`);
@@ -771,6 +771,29 @@ test('storico: in Gratis «Quando comprare» ha solo il lucchetto, «Passa a Pre
   const spento = sezioneDi(storico({ ...ctx, profiloEsempio: false }).html, 'quando-comprare');
   assert.ok(spento.includes('data-conta="premium-passa"'));
   assert.ok(!leggibile(spento).includes("Guarda com'è Premium"));
+});
+
+test('storico: in Premium «Quando comprare» ha i tre segmenti, il riquadro «Come leggere il grafico» e il riquadro della settimana', () => {
+  const p = storico({ ...ctx, profiloEsempio: true });
+  const sezione = sezioneDi(p.html, 'quando-comprare');
+  const gruppo = sezione.match(/<div [^>]*data-comprare-segmenti[^>]*>[\s\S]*?<\/div>/)?.[0] ?? '';
+  assert.match(gruppo, /role="radiogroup"/);
+  const bottoni = gruppo.match(/<button [^>]*>/g) ?? [];
+  assert.deepEqual(bottoni.map(b => b.match(/data-segmento="([^"]+)"/)?.[1]), ['ar', 'andata', 'ritorno']);
+  for (const b of bottoni) assert.match(b, /role="radio"/);
+  assert.deepEqual([...gruppo.matchAll(/>([^<]+)<\/button>/g)].map(m => m[1]), ['Andata e ritorno', 'Andata', 'Ritorno']);
+  assert.match(sezione, /<details [^>]*data-comprare-info[^>]*>\s*<summary[^>]*>Come leggere il grafico<\/summary>/);
+  const pannello = sezione.match(/<[a-z]+ [^>]*data-comprare-settimana[^>]*>/)?.[0] ?? '';
+  assert.match(pannello, /aria-live="polite"/);
+  assert.ok(sezione.includes('data-comprare-grafico') && sezione.includes('data-comprare-consiglio'));
+  // Senza profilo d'esempio niente segmenti: solo il lucchetto.
+  assert.ok(!sezioneDi(storico({ ...ctx, profiloEsempio: false }).html, 'quando-comprare').includes('data-comprare-segmenti'));
+});
+
+test('storico: «Un volo alla volta» si chiama «Tracking volo singolo»', () => {
+  const p = storico({ ...ctx, profiloEsempio: true });
+  assert.match(p.html, /<h2 id="t-volo">Tracking volo singolo<\/h2>/);
+  assert.ok(!p.html.includes('Un volo alla volta'));
 });
 
 test('storico: «Quando partire» dice i 3 mesi e il lucchetto dei 12 mesi', () => {

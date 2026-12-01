@@ -9,12 +9,16 @@
 // 6. senza JavaScript: niente interruttore, lucchetti come oggi;
 // 13. telefono 375 px: interruttore nella riga del logo, nessuno scorrimento di lato;
 // 11. /storico/?da=BRI&a=STN: in Premium un grafico (svg[role=img]) in «Quando comprare», in Gratis nessuno;
-//     «Un volo alla volta» e «Quando partire» disegnati; il cambio di profilo li rifà sul posto.
-// Uso: node scripts/prova-profilo.mjs [--data <cartella>]. Esce con 1 se qualcosa non va.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+//     «Tracking volo singolo» e «Quando partire» disegnati; il cambio di profilo li rifà sul posto.
+// 14. (solo WebKit, iPhone 14) «Quando comprare»: segmenti, grafico da toccare e da tastiera, ?dir=ritorno,
+//     tratta seguita solo al ritorno, nessuno scorrimento di lato a 375 px; in Gratis lucchetto e niente segmenti.
+// Uso: node scripts/prova-profilo.mjs [--data <cartella>] [--schermate <cartella>]. Esce con 1 se qualcosa non va.
+// Con --schermate salva quattro schermate di «Quando comprare» su iPhone 14 (andata e ritorno, andata, dopo il
+// trascinamento, riquadro info aperto).
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { chromium, webkit } from 'playwright';
+import { chromium, webkit, devices } from 'playwright';
 import { prepara } from '../sito/build.js';
 import { createServer } from './serve.js';
 import { chiaveVolo } from '../sito/statico/js/formati.js';
@@ -23,6 +27,7 @@ const PORTA = 5195;
 const BASE = `http://127.0.0.1:${PORTA}`;
 const argomenti = process.argv.slice(2);
 const cartella = argomenti.includes('--data') ? argomenti[argomenti.indexOf('--data') + 1] : undefined;
+const schermate = argomenti.includes('--schermate') ? argomenti[argomenti.indexOf('--schermate') + 1] : undefined;
 
 const out = join(mkdtempSync(join(tmpdir(), 'dovai-prova-profilo-')), 'dist');
 const preparato = await prepara({ cartella, out, profiloEsempio: true });
@@ -34,6 +39,33 @@ const traUnaSettimana = new Date(Date.now() + 7 * 86400e3).toISOString().slice(0
 const soloPremium = JSON.parse(readFileSync(join(out, 'premium.json'), 'utf8')).voli
   .map(v => ({ ...v, k: chiaveVolo(v) }))
   .find(v => v.tipo === 'lungo' && v.va[0] > traUnaSettimana && !gratis.has(v.k));
+
+// DATI DI PROVA (solo in questa cartella temporanea, mai nel sito): la raccolta notturna scrive i campi del grafico
+// relativo solo dalle prossime notti, quindi qui si aggiungono a BRI-STN e STN-BRI righe inventate, per provare
+// grafico, segmenti e tocco. E si toglie dall'indice l'andata di un'altra tratta di Bari, per averne una seguita
+// solo al ritorno. Tutto il resto (voli, weekend, linee dei voli) è il dato vero.
+const righeProva = (k, unita) => [
+  [0, 0, 0, 0, unita], [1, -0.03, -0.08, 0.02, 11], [2, -0.06, -0.12, 0, 10], [3, -0.09, -0.16, -0.02, 9],
+  [4, -0.12, -0.2, -0.04, 8], [5, -0.15, -0.24, -0.06, 7], [6, -0.14, -0.25, -0.05, 2], [7, -0.18, -0.28, -0.08, 5],
+  [8, -0.2, -0.3, -0.1, 4], [9, -0.21, -0.31, -0.1, 1], [10, -0.22, -0.33, -0.12, 3],
+].map(([w, med, p25, p75, n]) => [w, Math.round(med * k * 100) / 100, Math.round(p25 * k * 100) / 100, Math.round(p75 * k * 100) / 100, n]);
+function conDatiDiProva(nome, k, andataRitorno) {
+  const percorso = join(out, 'storico', 'tratte', `${nome}.json`);
+  const f = JSON.parse(readFileSync(percorso, 'utf8'));
+  for (const c of Object.values(f.compagnie ?? {})) {
+    c.relativa = righeProva(k, 12);
+    c.consiglioRelativo = { rise: 4, motivo: null, settimaneUtili: 8 };
+  }
+  if (andataRitorno) f.andataRitorno = { relativa: righeProva(0.8, 9), rise: null, motivo: null, settimaneUtili: 6 };
+  writeFileSync(percorso, JSON.stringify(f));
+}
+conDatiDiProva('BRI-STN', 1, true);
+conDatiDiProva('STN-BRI', 1.4, false);
+const indiceProva = JSON.parse(readFileSync(join(out, 'storico', 'indice.json'), 'utf8'));
+const tratteBari = indiceProva.bacini.flatMap(b => b.tratte ?? []);
+const soloRitorno = tratteBari.find(t => t.o === 'BRI' && t.d !== 'STN' && tratteBari.some(r => r.o === t.d && r.d === 'BRI'))?.d;
+for (const b of indiceProva.bacini) b.tratte = (b.tratte ?? []).filter(t => !(t.o === 'BRI' && t.d === soloRitorno));
+writeFileSync(join(out, 'storico', 'indice.json'), JSON.stringify(indiceProva));
 
 const server = createServer({ root: out, port: PORTA });
 await new Promise(ok => server.listen(PORTA, '127.0.0.1', ok));
@@ -68,6 +100,117 @@ const profilo = p => p.evaluate(() => document.documentElement.dataset.profilo);
 const visibili = (p, sel) => p.locator(sel).filter({ visible: true }).count();
 // I conteggi vanno con sendBeacon: si aspetta un attimo che arrivino.
 const aspettaConteggi = p => p.waitForTimeout(400);
+
+const scatta = async (pagina, nome) => {
+  if (!schermate) return;
+  mkdirSync(schermate, { recursive: true });
+  // Il cursore scivola in 120 ms: si aspetta che arrivi. La testata fissa non deve coprire i segmenti.
+  await pagina.waitForTimeout(250);
+  await pagina.locator('#quando-comprare').screenshot({ path: join(schermate, nome), style: '.intestazione { visibility: hidden !important; }' });
+};
+
+async function provaIphone(browser) {
+  const { defaultBrowserType, ...iphone } = devices['iPhone 14'];
+  const grafico = '#quando-comprare svg[role="img"]';
+  const segmento = (p, s) => p.locator(`[data-comprare-segmenti] [data-segmento="${s}"]`);
+  const pannello = p => p.locator('#quando-comprare [data-comprare-settimana]').first();
+  const attributo = (l, a) => l.getAttribute(a, { timeout: 5000 }).catch(() => null);
+  const testo = l => l.textContent({ timeout: 5000 }).catch(() => '');
+  const lato = p => p.evaluate(() => ({ x: scrollX, lato: document.documentElement.scrollWidth - innerWidth }));
+  {
+    const { contesto, pagina, errori } = await apri(browser, { opzioni: iphone });
+    await pagina.goto(`${BASE}/storico/?da=BRI&a=STN&profilo=premium`);
+    await pagina.waitForSelector(grafico, { timeout: 15000 }).catch(() => {});
+    controlla(await attributo(segmento(pagina, 'ar'), 'aria-checked') === 'true', 'iPhone: «Quando comprare» si apre su Andata e ritorno');
+    controlla(/Settimana della partenza|settimane? prima/.test(await testo(pannello(pagina))), `iPhone: il riquadro dice la settimana più lontana (${await testo(pannello(pagina))})`);
+    await pagina.locator(grafico).first().scrollIntoViewIfNeeded();
+    await scatta(pagina, '1-andata-e-ritorno.png');
+    const prima = await attributo(pagina.locator(grafico).first(), 'aria-label');
+    await segmento(pagina, 'andata').tap();
+    await pagina.waitForFunction(([sel, p]) => document.querySelector(sel)?.getAttribute('aria-label') !== p, [grafico, prima], { timeout: 5000 }).catch(() => {});
+    const dopo = await attributo(pagina.locator(grafico).first(), 'aria-label');
+    controlla(Boolean(dopo) && dopo !== prima && await attributo(segmento(pagina, 'andata'), 'aria-checked') === 'true', `iPhone: «Andata» ridisegna il grafico (${dopo})`);
+    controlla(!pagina.url().includes('dir='), `iPhone: il segmento non cambia l'indirizzo (${pagina.url()})`);
+    await pagina.locator(grafico).first().scrollIntoViewIfNeeded();
+    await scatta(pagina, '2-andata.png');
+
+    // Trascinare il dito sul grafico (eventi pointer di tipo touch): il riquadro segue la settimana.
+    const testoPrima = await testo(pannello(pagina));
+    const box = await pagina.locator(grafico).first().boundingBox();
+    await pagina.evaluate(({ sel, box }) => {
+      const svg = document.querySelector(sel);
+      const y = box.y + box.height / 2;
+      const manda = (tipo, x) => svg.dispatchEvent(new PointerEvent(tipo, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+      manda('pointerdown', box.x + box.width * 0.5);
+      for (let i = 1; i <= 10; i++) manda('pointermove', box.x + box.width * (0.5 + i * 0.046));
+      manda('pointerup', box.x + box.width * 0.96);
+    }, { sel: grafico, box });
+    const testoDopo = await testo(pannello(pagina));
+    controlla(testoDopo !== testoPrima && /Settimana della partenza|1 settimana prima/.test(testoDopo), `iPhone: trascinando a destra il riquadro arriva alla partenza (${testoDopo})`);
+    controlla((await lato(pagina)).x === 0, 'iPhone: trascinando la pagina non scorre di lato');
+    await scatta(pagina, '3-dopo-il-trascinamento.png');
+    // Un tocco vero (touchscreen) a sinistra porta a una settimana lontana.
+    await pagina.touchscreen.tap(box.x + box.width * 0.35, box.y + box.height / 2);
+    const testoTocco = await testo(pannello(pagina));
+    controlla(testoTocco !== testoDopo && /settimane prima/.test(testoTocco), `iPhone: un tocco a sinistra sceglie una settimana lontana (${testoTocco})`);
+    // Tastiera: ← va a una settimana più lontana.
+    await pagina.locator(grafico).first().focus();
+    await pagina.keyboard.press('End');
+    const testoFine = await testo(pannello(pagina));
+    await pagina.keyboard.press('ArrowLeft');
+    const testoFreccia = await testo(pannello(pagina));
+    controlla(/Settimana della partenza/.test(testoFine) && testoFreccia !== testoFine && /1 settimana prima/.test(testoFreccia), `iPhone: End e poi ← cambiano settimana (${testoFreccia})`);
+    // Il riquadro info si apre col tocco.
+    await pagina.locator('#quando-comprare summary', { hasText: 'Come leggere il grafico' }).tap();
+    controlla(await pagina.locator('#quando-comprare details[data-comprare-info]').evaluate(d => d.open), 'iPhone: «Come leggere il grafico» si apre');
+    controlla((await testo(pagina.locator('#quando-comprare details[data-comprare-info]'))).includes('su almeno 3 voli'), 'iPhone: in Andata il riquadro info parla di voli');
+    await scatta(pagina, '4-info-aperto.png');
+    controlla(errori.length === 0, `iPhone: nessun errore in console ${errori.join(' | ')}`);
+
+    // ?dir=ritorno si apre su Ritorno.
+    await pagina.goto(`${BASE}/storico/?da=BRI&a=STN&dir=ritorno&profilo=premium`);
+    await pagina.waitForSelector(grafico, { timeout: 15000 }).catch(() => {});
+    controlla(await attributo(segmento(pagina, 'ritorno'), 'aria-checked') === 'true', 'iPhone: con ?dir=ritorno si apre su Ritorno');
+    // Dal Ritorno, Andata e ritorno carica l'altro file (una volta sola).
+    await segmento(pagina, 'ar').tap();
+    await pagina.waitForFunction(() => document.querySelector('[data-segmento="ar"]')?.getAttribute('aria-checked') === 'true', null, { timeout: 5000 }).catch(() => {});
+    await pagina.waitForTimeout(300);
+    controlla(/^Andata e ritorno/.test(await attributo(pagina.locator(grafico).first(), 'aria-label')), 'iPhone: dal Ritorno «Andata e ritorno» carica il file dell\'andata');
+    // Una tratta seguita solo al ritorno: Andata e ritorno e Andata spenti.
+    if (soloRitorno) {
+      await pagina.goto(`${BASE}/storico/?da=BRI&a=${soloRitorno}&profilo=premium`);
+      await pagina.waitForSelector('[data-comprare-segmenti] [data-segmento="ritorno"][aria-checked="true"]', { timeout: 15000 }).catch(() => {});
+      const spento = async s => (await attributo(segmento(pagina, s), 'aria-disabled')) === 'true' && await segmento(pagina, s).isDisabled({ timeout: 5000 }).catch(() => false);
+      controlla(await spento('ar') && await spento('andata') && !(await spento('ritorno')), `iPhone: tratta solo al ritorno (${soloRitorno}): Andata e ritorno e Andata spenti`);
+    } else {
+      controlla(false, 'trovata una tratta di Bari da seguire solo al ritorno');
+    }
+    controlla(errori.length === 0, `iPhone: nessun errore in console ${errori.join(' | ')}`);
+    await contesto.close();
+  }
+  // 375 px: nessuno scorrimento di lato, anche toccando i segmenti.
+  {
+    const { contesto, pagina, errori } = await apri(browser, { opzioni: { ...iphone, viewport: { width: 375, height: 812 } } });
+    await pagina.goto(`${BASE}/storico/?da=BRI&a=STN&profilo=premium`);
+    await pagina.waitForSelector(grafico, { timeout: 15000 }).catch(() => {});
+    const a = await lato(pagina);
+    await segmento(pagina, 'ritorno').tap();
+    await pagina.waitForTimeout(300);
+    const b = await lato(pagina);
+    controlla(a.lato <= 0 && b.lato <= 0, `iPhone 375 px: nessuno scorrimento di lato (${a.lato}, ${b.lato})`);
+    const piccoli = await pagina.evaluate(() => [...document.querySelectorAll('[data-comprare-segmenti] [role="radio"], #quando-comprare summary')]
+      .map(el => el.getBoundingClientRect()).filter(r => r.height < 44 || r.width < 44).length);
+    controlla(piccoli === 0, `iPhone 375 px: segmenti e «Come leggere il grafico» alti almeno 44 px (${piccoli} più piccoli)`);
+    // In Gratis: lucchetto, nessun segmento.
+    await pagina.locator('[role="radio"][data-profilo-scegli="gratis"]').tap();
+    await pagina.waitForFunction(() => document.documentElement.dataset.profilo === 'gratis');
+    await pagina.waitForTimeout(300);
+    controlla(await visibili(pagina, '[data-comprare-segmenti]') === 0 && await visibili(pagina, '#quando-comprare a[data-conta="premium-passa"]') === 1
+      && await pagina.locator(grafico).count() === 0, 'iPhone in Gratis: lucchetto, nessun segmento, nessun grafico');
+    controlla(errori.length === 0, `iPhone 375 px: nessun errore in console ${errori.join(' | ')}`);
+    await contesto.close();
+  }
+}
 
 async function prova(tipo) {
   console.log(`\n${tipo.name()}`);
@@ -265,9 +408,9 @@ async function prova(tipo) {
       await pagina.waitForSelector(grafici, { timeout: 15000 }).catch(() => {});
       controlla(await visibili(pagina, grafici) > 0, 'storico in Premium: grafico vero in «Quando comprare»');
       const etichetta = await pagina.locator(grafici).first().getAttribute('aria-label').catch(() => '');
-      controlla(/settimane dalla partenza di solito \d+ €/.test(etichetta ?? ''), `il grafico dice il dato chiave (${etichetta})`);
+      controlla(/settimane? prima, di solito |Settimana della partenza|nessuna settimana vista/.test(etichetta ?? ''), `il grafico dice il dato chiave (${etichetta})`);
       controlla((await pagina.locator('#quando-comprare .storico-consiglio').first().textContent().catch(() => '')).length > 0, 'sotto il grafico la frase su quando comprare');
-      controlla(await visibili(pagina, '#un-volo svg[role="img"]') === 1, 'storico: la linea di «Un volo alla volta»');
+      controlla(await visibili(pagina, '#un-volo svg[role="img"]') === 1, 'storico: la linea di «Tracking volo singolo»');
       const colonnePremium = await pagina.locator('[data-colonne] .colonna').count();
       controlla(colonnePremium > 40, `storico in Premium: 12 mesi di weekend (${colonnePremium})`);
       controlla((await pagina.locator('[data-evidenza]').textContent()).startsWith('Il weekend più economico nei prossimi 12 mesi'), 'in evidenza il più economico dei 12 mesi');
@@ -288,7 +431,7 @@ async function prova(tipo) {
       const colonneGratis = await pagina.locator('[data-colonne] .colonna').count();
       controlla(colonneGratis >= 12 && colonneGratis <= 14, `storico in Gratis: 3 mesi di weekend (${colonneGratis})`);
       controlla(await visibili(pagina, '.storico-oltre') === 1, 'storico in Gratis: le colonne grigie col lucchetto');
-      controlla(await visibili(pagina, '#un-volo svg[role="img"]') === 1, 'storico in Gratis: «Un volo alla volta» resta');
+      controlla(await visibili(pagina, '#un-volo svg[role="img"]') === 1, 'storico in Gratis: «Tracking volo singolo» resta');
 
       // «Guarda com'è Premium» riaccende Premium sul posto.
       await pagina.locator('#quando-comprare a', { hasText: "Guarda com'è Premium" }).click();
@@ -339,6 +482,9 @@ async function prova(tipo) {
       }
       await contesto.close();
     }
+
+    // 14 · «Quando comprare» su iPhone (WebKit): segmenti, grafico da toccare, tastiera, niente scorrimento di lato.
+    if (tipo === webkit) await provaIphone(browser);
 
     // 6 · Senza JavaScript il sito è quello Gratis di oggi.
     {

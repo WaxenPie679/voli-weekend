@@ -193,7 +193,7 @@ test('destinazioni: tra due bacini la meta ha il nome del suo aeroporto, non la 
 // ---------- Grafico relativo (Quando comprare, stesso volo / stesso weekend) ----------
 import {
   SOGLIA_SETTIMANA, SETTIMANE_GRIGIE, settimaneVisibili, percorsi, scalaPercento, testoQuandoComprareRelativo,
-  testoSettimana, testoNessunaSettimana, testiInfo, segmenti, segmentoIniziale,
+  testoSettimana, testoNessunaSettimana, testiInfo, segmenti, segmentoIniziale, introQuandoComprare,
 } from '../../sito/statico/js/storico-logica.js';
 
 test('relativo: costanti', () => {
@@ -220,6 +220,11 @@ test('percorsi: senza righe visibili, stringhe vuote', () => {
 test('scalaPercento: passo 10 fino a 60, poi 20', () => {
   assert.deepEqual(scalaPercento([[1, -0.2, -0.37, 0.12, 4]]), { lo: -40, hi: 20, tacche: [-40, -30, -20, -10, 0, 10, 20] });
   assert.deepEqual(scalaPercento([[1, 0, -0.5, 0.45, 4]]), { lo: -60, hi: 60, tacche: [-60, -40, -20, 0, 20, 40, 60] });
+});
+
+test('scalaPercento: niente tacca in più per gli errori dei decimali ((0,1 + 0,2) × 100 = 30,000000000000004)', () => {
+  assert.deepEqual(scalaPercento([[1, 0.1, 0.05, 0.1 + 0.2, 4]]), { lo: 0, hi: 30, tacche: [0, 10, 20, 30] });
+  assert.deepEqual(scalaPercento([[1, -0.1, -(0.1 + 0.2), 0, 4]]), { lo: -30, hi: 0, tacche: [-30, -20, -10, 0] });
 });
 
 test('testoQuandoComprareRelativo', () => {
@@ -276,4 +281,9 @@ test('segmenti e segmentoIniziale', () => {
   assert.equal(segmentoIniziale(true, s2), 'ritorno');
   assert.equal(segmenti({ andata: { andataRitorno: { relativa: [] } }, ritorno: null }).ar, true);
   assert.equal(segmenti({ andata: {}, ritorno: null }).ar, false);
+});
+
+test('introQuandoComprare: stesso volo o stesso weekend', () => {
+  assert.equal(introQuandoComprare('voli'), 'Come cambia il prezzo dello stesso volo prima della partenza.');
+  assert.equal(introQuandoComprare('weekend'), 'Come cambia il prezzo dello stesso weekend, andata e ritorno, prima della partenza.');
 });

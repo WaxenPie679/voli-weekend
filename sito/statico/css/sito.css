@@ -1375,8 +1375,54 @@ html[data-profilo="premium"] .premium-chiuso { display: none; }
 .storico-tipo { max-width: 420px; }
 
 /* I grafici: moro per la linea, foglia per la fascia, righe tenui; testo in mono. */
-.storico-comprare { display: grid; gap: 28px; }
-@media (min-width: 900px) { .storico-comprare--due { grid-template-columns: 1fr 1fr; } .storico-comprare--due > .storico-parte__spiega { grid-column: 1 / -1; } }
+.storico-comprare { display: grid; gap: 16px; }
+/* I tre segmenti di «Quando comprare»: bottoni radio (role="radio") come i segmenti dei filtri; il primo è più largo. */
+.segmenti--tre { grid-template-columns: minmax(max-content, 1.4fr) 1fr 1fr; }
+.storico-segmenti { max-width: 460px; }
+.storico-segmenti .segmento { padding: 0 10px; border: 0; background: none; font-family: inherit; color: var(--moro-chiaro); cursor: pointer; }
+.storico-segmenti .segmento:hover:not(:disabled):not([aria-checked="true"]) { color: var(--moro); background: rgb(42 26 20 / .06); }
+.storico-segmenti .segmento[aria-checked="true"] { background: var(--moro); color: var(--carta); }
+.storico-segmenti .segmento:focus-visible { outline: 2px solid var(--ruggine); outline-offset: 2px; }
+.storico-segmenti .segmento:disabled { opacity: .45; cursor: not-allowed; }
+/* «Come leggere il grafico»: chiuso, si apre col tocco; la freccia è disegnata (niente caratteri freccia nel testo). */
+.storico-info { max-width: 760px; border: 1px solid var(--linea); border-radius: 12px; background: var(--panna); }
+.storico-info > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 14px;
+  font-weight: 700;
+  font-size: .9375rem;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 12px;
+}
+.storico-info > summary::-webkit-details-marker { display: none; }
+.storico-info > summary::after {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%232A1A14' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / 16px;
+  transition: rotate .2s var(--uscita);
+}
+.storico-info[open] > summary::after { rotate: 180deg; }
+.storico-info > summary:focus-visible { outline: 2px solid var(--ruggine); outline-offset: 2px; }
+.storico-info__testo { display: grid; gap: 8px; padding: 0 14px 14px; font-size: .9375rem; }
+.storico-info__testo p { margin: 0; max-width: 62ch; }
+@media (prefers-reduced-motion: reduce) { .storico-info > summary::after { transition: none; } }
+.storico-figure { display: grid; gap: 28px; }
+.storico-figure[aria-busy="true"] { opacity: .6; }
+@media (min-width: 900px) { .storico-figure--due { grid-template-columns: 1fr 1fr; } }
+/* Il riquadro della settimana sta sotto il grafico (mai sotto il dito) ed è alto sempre uguale: la pagina non salta. */
+.storico-settimana { display: grid; align-content: start; gap: 2px; min-height: 8.75rem; padding: 12px 14px; border-radius: 12px; background: var(--fondo-foglia); }
+.storico-settimana p { margin: 0; }
+.storico-settimana__titolo { font-family: var(--font-titolo); font-weight: 700; font-size: 1.0625rem; }
+.storico-settimana__valore { font-weight: 500; }
+.storico-settimana__piccolo, .storico-settimana__vuoto { color: var(--moro-medio); font-size: .875rem; }
+.storico-settimana__vuoto { font-size: .9375rem; }
 .storico-figura { display: grid; gap: 8px; margin: 0; }
 .storico-figura__titolo { font-family: var(--font-titolo); font-weight: 700; font-size: 1.125rem; }
 .storico-consiglio { margin: 0; font-weight: 500; }
@@ -1388,6 +1434,23 @@ html[data-profilo="premium"] .premium-chiuso { display: none; }
 .grafico__linea { fill: none; stroke: var(--moro); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .grafico__linea--gradini { stroke: var(--ruggine); }
 .grafico__punto { fill: var(--ruggine); stroke: var(--panna); stroke-width: 2; }
+/* Il grafico relativo: lo 0% (la settimana della partenza) più forte, l'area grigia «ancora da osservare», il cursore. */
+.grafico--relativo { touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.grafico--relativo:focus { outline: none; }
+.grafico--relativo:focus-visible { outline: 2px solid var(--ruggine); outline-offset: 3px; }
+.grafico__zero { stroke: var(--moro-chiaro); stroke-width: 1.5; }
+.grafico__asse--zero { fill: var(--moro); font-weight: 700; }
+.grafico__da-osservare { fill: rgb(42 26 20 / .06); }
+.grafico__da-osservare-testo { fill: var(--moro-chiaro); font-family: var(--font-dati); font-size: 12px; }
+.grafico__fascia-sola { stroke: var(--foglia); stroke-width: 8; stroke-linecap: round; opacity: .7; }
+.grafico__nodo { fill: var(--moro); }
+.grafico__cursore { pointer-events: none; }
+.grafico__cursore-linea { stroke: var(--ruggine); stroke-width: 1.5; }
+.grafico__cursore-punto { fill: var(--ruggine); stroke: var(--panna); stroke-width: 2.5; }
+@media (prefers-reduced-motion: no-preference) {
+  .grafico__cursore-linea, .grafico__cursore-punto { transition: transform 120ms var(--uscita); }
+  .grafico__cursore--fermo .grafico__cursore-linea, .grafico__cursore--fermo .grafico__cursore-punto { transition: none; }
+}
 
 /* Quando partire: una colonna per weekend, alta quanto il prezzo più basso; il più economico in ruggine. */
 .storico-evidenza { margin: 0; font-size: 1.0625rem; }
