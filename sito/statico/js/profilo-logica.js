@@ -1,9 +1,8 @@
 // Il profilo (gratis o Premium d'esempio) e i consigli sul momento di comprare.
 // Funzioni pure, senza DOM: lo stesso file gira in Node (test) e nel browser.
-import { oraDiRoma } from './formati.js';
+import { oraDiRoma, MESI, giorniUTC } from './formati.js';
 
 const PROFILI = ['gratis', 'premium'];
-const MESI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 
 // Il valore di ?profilo= se è uno di quelli noti, altrimenti null.
 export function daSalvare(search) {
@@ -15,8 +14,6 @@ export function daSalvare(search) {
 export function leggiProfilo(search, salvato) {
   return daSalvare(search) ?? (PROFILI.includes(salvato) ? salvato : 'gratis');
 }
-
-const giorniUTC = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400e3;
 
 // Il consiglio per una tratta e una compagnia (voce: { rise, motivo, giorni }) a `settimane` dalla partenza.
 // Lo usa anche lo storico (storico-logica.js), per dire le stesse frasi riferite alla tratta.

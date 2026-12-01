@@ -2,7 +2,7 @@
 // Funzioni pure, senza import: lo stesso file gira in Node e nel browser.
 
 const GIORNI = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
-const MESI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+export const MESI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 
 // Data e ora locali dell'aeroporto, scritte come '2026-12-12T18:40' (nessun fuso).
 function parti(iso) {
@@ -17,7 +17,10 @@ export function giornoBreve(iso) {
 
 export const ora = iso => iso.slice(11, 16);
 
-const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
+export const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
+
+// Giorno di calendario AAAA-MM-GG → numero di giorni UTC dal 1970 (niente spostamenti di fuso).
+export const giorniUTC = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400e3;
 
 // Sotto le 24 ore si dice in ore; da un giorno in su «N giorni e M ore» (ore 0: solo giorni).
 export function permanenza(minuti, citta) {

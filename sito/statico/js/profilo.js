@@ -12,7 +12,7 @@ import { daSalvare, leggiProfilo } from './profilo-logica.js';
 import { espandiPremium } from './premium-dati.js';
 
 const CHIAVE = 'dovai-profilo';
-const ERRORE = 'I dati Premium adesso non si caricano.';
+const ERRORE = 'I dati Premium adesso non si caricano. Resti in Gratis: riprova tra un minuto.';
 const radice = document.documentElement;
 
 // localStorage può lanciare un'eccezione (Safari privato, dati del sito bloccati): allora il profilo vale

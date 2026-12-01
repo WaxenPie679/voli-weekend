@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  rigaStato, testoQuandoComprare, weekendDaMostrare, piuEconomico, scegliTratta, giorniSeguiti,
+  rigaStato, testoQuandoComprare, weekendDaMostrare, piuEconomico, scegliTratta, giorniSeguiti, destinazioni,
   priceDomain, curvePaths, stepPoints, upcomingDepartures, scale,
 } from '../../sito/statico/js/storico-logica.js';
 
@@ -107,10 +107,21 @@ test('scegliTratta: dall\'indirizzo, altrimenti la prima tratta del bacino', () 
   assert.deepEqual(scegliTratta(indice, aeroporti, ''), { bacino: 'puglia', casa: 'BRI', meta: 'BUD', ritorno: false });
   // Solo la partenza: la sua prima meta.
   assert.deepEqual(scegliTratta(indice, aeroporti, '?da=BDS'), { bacino: 'puglia', casa: 'BDS', meta: 'BGY', ritorno: false });
-  // Una meta che non c'è: la prima di quell'aeroporto.
-  assert.deepEqual(scegliTratta(indice, aeroporti, '?da=BRI&a=XXX'), { bacino: 'puglia', casa: 'BRI', meta: 'BUD', ritorno: false });
+  // Una meta che non c'è: la prima di quell'aeroporto, e nonSeguita per dirlo.
+  assert.deepEqual(scegliTratta(indice, aeroporti, '?da=BRI&a=XXX'), { bacino: 'puglia', casa: 'BRI', meta: 'BUD', ritorno: false, nonSeguita: true });
   // Bacino non pronto: si sceglie lui, senza meta.
   assert.deepEqual(scegliTratta(indice, aeroporti, '?da=FCO&a=STN'), { bacino: 'roma', casa: 'FCO', meta: null, ritorno: false });
+});
+
+test('scegliTratta: una tratta seguita solo al ritorno si apre col ritorno; un aeroporto senza tratte non ha meta', () => {
+  const soloRitorno = { bacini: [{ slug: 'puglia', pronto: true, tratte: [{ o: 'BRI', d: 'BUD', citta: 'Budapest' }, { o: 'CRL', d: 'BRI', citta: 'Bruxelles' }] }] };
+  assert.deepEqual(destinazioni(soloRitorno, 'BRI').map(m => m.d), ['CRL', 'BUD'], 'in ordine di città: Bruxelles, Budapest');
+  assert.deepEqual(scegliTratta(soloRitorno, aeroporti, '?da=BRI&a=CRL'), { bacino: 'puglia', casa: 'BRI', meta: 'CRL', ritorno: true });
+  assert.deepEqual(scegliTratta(soloRitorno, aeroporti, '?da=CRL&a=BRI'), { bacino: 'puglia', casa: 'BRI', meta: 'CRL', ritorno: true });
+  assert.deepEqual(scegliTratta(soloRitorno, aeroporti, '?da=BRI&a=BUD&dir=ritorno'), { bacino: 'puglia', casa: 'BRI', meta: 'BUD', ritorno: false });
+  // BDS è in un bacino pronto ma non ha tratte: niente meta (la pagina dice che da lì non seguiamo niente).
+  assert.deepEqual(scegliTratta(soloRitorno, aeroporti, '?da=BDS'), { bacino: 'puglia', casa: 'BDS', meta: null, ritorno: false });
+  assert.deepEqual(scegliTratta(soloRitorno, aeroporti, '?da=BDS&a=STN'), { bacino: 'puglia', casa: 'BDS', meta: null, ritorno: false, nonSeguita: true });
 });
 
 test('giorniSeguiti: i giorni da quando un volo ha il primo prezzo', () => {

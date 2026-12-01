@@ -97,6 +97,18 @@ function altreDate(v, altre) {
   </div>`;
 }
 
+// In fondo al biglietto aperto: altre date e i due link. Nello storico i link non servono e, senza altre date, nemmeno il blocco.
+function matriceAltro(v, altre, nelloStorico) {
+  const date = altreDate(v, altre);
+  if (nelloStorico && !date) return '';
+  const link = nelloStorico ? '' : h`<a class="ricevilo" href="#te-lo-scriviamo">Ricevilo prima la prossima volta</a>
+          <a class="ricevilo" href="/storico/?da=${v.o}&amp;a=${v.d}">Storico prezzi</a>`;
+  return h`<div class="matrice__altro">
+          ${grezzo(date)}
+          ${grezzo(link)}
+        </div>`;
+}
+
 // Il prezzo come un tabellone delle partenze: ogni cifra è un rullo 0–9 (due giri) che si ferma sulla sua.
 // Il testo vero sta in .nascosto per i lettori di schermo; i rulli sono solo per gli occhi. Fermi (senza
 // animazione, col movimento ridotto o senza CSS) mostrano già la cifra giusta. Lo fa girare il CSS.
@@ -120,8 +132,9 @@ function compagnia(v, classe, testo) {
 // volo: { k, o, d, citta, va, ri, cia, p, url, visto, resta }
 // opzioni: adesso (Date), aperto (biglietto già aperto), affiliato (codice Kiwi), altre (altri voli per la stessa città),
 // tabellone (il prezzo a rulli: solo il primo biglietto, al primo disegno nel browser),
-// consigli (solo nel profilo Premium d'esempio: i consigli di premium.json; senza, il lucchetto «Compra o aspetta?»)
-export function biglietto(volo, { adesso, aperto = false, affiliato = '', altre = [], tabellone: rulli = false, consigli } = {}) {
+// consigli (solo nel profilo Premium d'esempio: i consigli di premium.json; senza, il lucchetto «Compra o aspetta?»),
+// nelloStorico (aperto dentro /storico/: niente «Ricevilo prima», la cui ancora lì non c'è, né «Storico prezzi», che è la stessa pagina)
+export function biglietto(volo, { adesso, aperto = false, affiliato = '', altre = [], tabellone: rulli = false, consigli, nelloStorico = false } = {}) {
   const v = volo;
   const oggi = adesso ?? new Date();
   const vistoTesto = testoVisto(v, oggi);
@@ -152,11 +165,7 @@ export function biglietto(volo, { adesso, aperto = false, affiliato = '', altre 
         ${grezzo(notaKiwi(affiliato))}
         ${grezzo(perche(v, vistoTesto, affiliato))}
         ${grezzo(premium)}
-        <div class="matrice__altro">
-          ${grezzo(altreDate(v, altre))}
-          <a class="ricevilo" href="#te-lo-scriviamo">Ricevilo prima la prossima volta</a>
-          <a class="ricevilo" href="/storico/?da=${v.o}&amp;a=${v.d}">Storico prezzi</a>
-        </div>
+        ${grezzo(matriceAltro(v, altre, nelloStorico))}
       </div>
     </div>
   </details>

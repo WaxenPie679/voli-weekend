@@ -6,7 +6,7 @@
 //   weekend si apre il suo biglietto.
 // La logica sta in storico-logica.js; qui solo il DOM. Il profilo lo dice data-profilo su <html> (profilo.js).
 import { h, grezzo } from './html.js';
-import { giornoBreve } from './formati.js';
+import { giornoBreve, MESI, plurale, CITTA_DI_PARTENZA } from './formati.js';
 import { biglietto } from './biglietto-html.js';
 import { daPartire, fondiVoli } from './logica.js';
 import {
@@ -18,7 +18,6 @@ const radice = document.documentElement;
 const pagina = document.querySelector('.storico');
 const NOMI = { ryanair: 'Ryanair', wizz: 'Wizz Air' };
 const nomeCia = c => NOMI[c] ?? c;
-const MESI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 // Sotto questi giorni un volo è «nuovo»: la nota dice che la linea si allunga.
 const VOLO_NUOVO = 28;
 const euro = n => `${Math.round(n)} €`;
@@ -31,30 +30,37 @@ async function leggi(url) {
 
 // ---------- Grafici SVG ----------
 
-const L = 600;      // larghezza del disegno (viewBox): l'SVG si allarga quanto il contenitore
-const A = 240;
+// Il disegno (viewBox) è largo quanto il suo posto sulla pagina, così le scritte restano a 12 px anche sul telefono.
 const M = { su: 14, destra: 14, giu: 30, sinistra: 48 };
+const misure = larghezza => {
+  const L = Math.round(Math.min(760, Math.max(280, larghezza || 600)));
+  return { L, A: L < 480 ? 200 : 240 };
+};
 
 // Le tre righe orizzontali dei prezzi, con l'etichetta a sinistra.
-function righePrezzo(lo, hi, sy) {
+function righePrezzo(lo, hi, sy, L) {
   const valori = [lo, (lo + hi) / 2, hi];
   return valori.map(v => h`<line class="grafico__riga" x1="${M.sinistra}" x2="${L - M.destra}" y1="${sy(v)}" y2="${sy(v)}"/><text class="grafico__asse" x="${M.sinistra - 8}" y="${sy(v) + 4}" text-anchor="end">${euro(v)}</text>`).join('');
 }
 
 // Quando comprare: x = settimane prima della partenza (a sinistra le più lontane, a destra la partenza).
-function graficoCurva(curva, etichetta) {
+// Le tacche dell'asse orizzontale stanno a 80 px l'una dall'altra almeno: «partenza» a destra, le settimane verso sinistra.
+function graficoCurva(curva, etichetta, larghezza) {
+  const { L, A } = misure(larghezza);
   const righe = [...curva].sort((a, b) => b[0] - a[0]);
   const lontana = righe[0][0];
   const [lo, hi] = priceDomain(righe.flatMap(r => [r[2], r[3]]));
   const sx = scale(lontana, 0, M.sinistra, L - M.destra);
   const sy = scale(lo, hi, A - M.giu, M.su);
   const { line, band } = curvePaths(righe, sx, sy);
-  const passo = Math.max(1, Math.ceil(lontana / 6));
+  const quante = Math.max(2, Math.floor((L - M.sinistra - M.destra) / 80));
+  const passo = Math.max(1, Math.ceil(lontana / (quante - 1)));
   const tacche = [];
   for (let w = 0; w <= lontana; w += passo) tacche.push(w);
-  const asseX = tacche.map(w => h`<text class="grafico__asse" x="${sx(w)}" y="${A - 8}" text-anchor="middle">${w === 0 ? 'partenza' : `${w} sett.`}</text>`).join('');
+  const ancora = w => (w === 0 ? 'end' : sx(w) - M.sinistra < 30 ? 'start' : 'middle');
+  const asseX = tacche.map(w => h`<text class="grafico__asse" x="${sx(w)}" y="${A - 8}" text-anchor="${ancora(w)}">${w === 0 ? 'partenza' : `${w} sett.`}</text>`).join('');
   return h`<svg class="grafico" viewBox="0 0 ${L} ${A}" role="img" aria-label="${etichetta}" preserveAspectRatio="xMidYMid meet">
-  ${grezzo(righePrezzo(lo, hi, sy))}
+  ${grezzo(righePrezzo(lo, hi, sy, L))}
   <path class="grafico__fascia" d="${band}"/>
   <path class="grafico__linea" d="${line}"/>
   ${grezzo(asseX)}
@@ -62,7 +68,8 @@ function graficoCurva(curva, etichetta) {
 }
 
 // Un volo alla volta: la linea a gradini giorno per giorno; dove il volo non era in vendita la linea si interrompe.
-function graficoVolo(punti, etichetta) {
+function graficoVolo(punti, etichetta, larghezza) {
+  const { L, A } = misure(larghezza);
   const prezzi = punti.map(p => p[1]).filter(p => p != null);
   const [lo, hi] = priceDomain(prezzi);
   const sx = scale(0, Math.max(1, punti.length - 1), M.sinistra, L - M.destra);
@@ -83,7 +90,7 @@ function graficoVolo(punti, etichetta) {
   const asseX = tacche.map(i => h`<text class="grafico__asse" x="${sx(i)}" y="${A - 8}" text-anchor="${i === 0 ? 'start' : i === ultimo ? 'end' : 'middle'}">${giornoBreve(punti[i][0])}</text>`).join('');
   const punto = fine == null ? '' : h`<circle class="grafico__punto" cx="${sx(ultimo)}" cy="${sy(fine)}" r="5"/>`;
   return h`<svg class="grafico" viewBox="0 0 ${L} ${A}" role="img" aria-label="${etichetta}" preserveAspectRatio="xMidYMid meet">
-  ${grezzo(righePrezzo(lo, hi, sy))}
+  ${grezzo(righePrezzo(lo, hi, sy, L))}
   <path class="grafico__linea grafico__linea--gradini" d="${d}"/>
   ${grezzo(punto)}
   ${grezzo(asseX)}
@@ -96,6 +103,7 @@ async function avvia() {
   const stati = Object.fromEntries([...pagina.querySelectorAll('[data-stato]')].map(el => [el.dataset.stato, el]));
   const blocco = pagina.querySelector('[data-tratta]');
   const titolo = pagina.querySelector('[data-titolo]');
+  const avviso = pagina.querySelector('[data-avviso]');
   const riga = document.querySelector('[data-riga]');
   const sceltaDa = pagina.querySelector('#s-da');
   const sceltaA = pagina.querySelector('#s-a');
@@ -163,10 +171,11 @@ async function avvia() {
     sceltaA.innerHTML = mete.map(m => h`<option value="${m.d}">${doppie.has(m.citta) ? `${m.citta} (${m.d})` : m.citta}</option>`).join('');
     sceltaA.disabled = !mete.length;
     sceltaA.value = scelta.meta ?? '';
-    const ritornoC = scelta.meta && haTratta(indice, scelta.meta, scelta.casa);
+    // Una direzione si sceglie solo se ne seguiamo la tratta (alcune le seguiamo solo al ritorno).
+    const c = { andata: scelta.meta && haTratta(indice, scelta.casa, scelta.meta), ritorno: scelta.meta && haTratta(indice, scelta.meta, scelta.casa) };
     for (const r of direzioni) {
       r.checked = (r.value === 'ritorno') === scelta.ritorno;
-      r.disabled = r.value === 'ritorno' ? !ritornoC : !scelta.meta;
+      r.disabled = !c[r.value];
     }
   }
 
@@ -175,14 +184,19 @@ async function avvia() {
     if (!comprare) return;
     if (!inPremium() || !file) { comprare.innerHTML = ''; return; }
     const tratta = nomeTratta(scelta.casa, file.citta, scelta.ritorno);
-    const parti = Object.entries(file.compagnie ?? {}).filter(([, c]) => c.curva?.length).map(([cia, c]) => {
+    const conCurva = Object.entries(file.compagnie ?? {}).filter(([, c]) => c.curva?.length);
+    // Due compagnie stanno affiancate da computer (CSS, da 900 px): ognuna ha metà del posto.
+    const affiancate = conCurva.length > 1 && matchMedia('(min-width: 900px)').matches;
+    const posto = affiancate ? (comprare.clientWidth - 28) / 2 : comprare.clientWidth;
+    comprare.classList.toggle('storico-comprare--due', conCurva.length > 1);
+    const parti = conCurva.map(([cia, c]) => {
       const righe = [...c.curva].sort((a, b) => b[0] - a[0]);
       const lontana = righe[0];
       const vicina = righe.at(-1);
       const etichetta = `${nomeCia(cia)}, ${tratta}, sola andata: a ${lontana[0]} settimane dalla partenza di solito ${euro(lontana[1])}, ${vicina[0] === 0 ? 'nella settimana della partenza' : `a ${vicina[0]} settimane`} ${euro(vicina[1])}.`;
       return h`<figure class="storico-figura">
   <figcaption class="storico-figura__titolo">${nomeCia(cia)}</figcaption>
-  ${grezzo(graficoCurva(c.curva, etichetta))}
+  ${grezzo(graficoCurva(c.curva, etichetta, posto))}
   <p class="storico-consiglio">${testoQuandoComprare(c, file.giorni)}</p>
 </figure>`;
     });
@@ -222,10 +236,10 @@ async function avvia() {
     const n = giorniSeguiti(voce[1], file.ultimoGiorno);
     const oggi = punti.at(-1)[1];
     const tratta = nomeTratta(scelta.casa, file.citta, scelta.ritorno);
-    const etichetta = `${tratta}, volo ${nomeCia(cia)} del ${giornoBreve(data)}, sola andata: seguito da ${n} ${n === 1 ? 'giorno' : 'giorni'}, ` +
+    const etichetta = `${tratta}, volo ${nomeCia(cia)} del ${giornoBreve(data)}, sola andata: seguito da ${plurale(n, 'giorno', 'giorni')}, ` +
       `primo prezzo ${euro(prezzi[0])}, ${oggi == null ? 'oggi non in vendita' : `oggi ${euro(oggi)}`}, il più basso ${euro(Math.min(...prezzi))}.`;
-    volo.innerHTML = graficoVolo(punti, etichetta);
-    const giorni = `${n} ${n === 1 ? 'giorno' : 'giorni'}`;
+    volo.innerHTML = graficoVolo(punti, etichetta, volo.clientWidth);
+    const giorni = plurale(n, 'giorno', 'giorni');
     notaVolo.textContent = n < VOLO_NUOVO ? `Lo seguiamo da ${giorni}: la linea si allunga ogni giorno.` : `Lo seguiamo da ${giorni}.`;
   }
 
@@ -276,7 +290,7 @@ async function avvia() {
     const s = weekend.find(x => x.w === weekendScelto);
     if (!s?.voli.length) { dettaglio.innerHTML = ''; return; }
     const consigli = inPremium() && premiumDati ? premiumDati.consigli : undefined;
-    dettaglio.innerHTML = h`<div class="biglietti biglietti--uno">${grezzo(biglietto(s.voli[0], { adesso, aperto: true, affiliato, consigli }))}</div>`;
+    dettaglio.innerHTML = h`<div class="biglietti biglietti--uno">${grezzo(biglietto(s.voli[0], { adesso, aperto: true, affiliato, consigli, nelloStorico: true }))}</div>`;
   }
 
   colonne.addEventListener('click', ev => {
@@ -296,7 +310,7 @@ async function avvia() {
     const bacino = indice.bacini?.find(b => b.slug === scelta.bacino);
     riga.textContent = bacino?.pronto ? rigaStato({ ...bacino, generato: indice.generato }, adesso) : '';
     if (!bacino?.pronto) return mostraStato('non-pronto');
-    if (!scelta.meta) return mostraStato('non-pronto');
+    if (!scelta.meta) return mostraStato('senza-tratte');
     mostraStato('carico');
     const [o, d] = scelta.ritorno ? [scelta.meta, scelta.casa] : [scelta.casa, scelta.meta];
     let letto;
@@ -308,7 +322,10 @@ async function avvia() {
     }
     if (mio !== turno) return;
     file = letto;
-    titolo.innerHTML = h`<span class="dato">${nomeTratta(scelta.casa, file.citta, scelta.ritorno)}</span> · seguita da ${file.giorni} ${file.giorni === 1 ? 'giorno' : 'giorni'}`;
+    // L'indirizzo chiedeva una tratta che non seguiamo: lo si dice, poi la prima che seguiamo da lì.
+    avviso.hidden = !scelta.nonSeguita;
+    avviso.textContent = scelta.nonSeguita ? `Questa tratta non la seguiamo ancora: ecco la prima che seguiamo da ${CITTA_DI_PARTENZA[scelta.casa] ?? scelta.casa}.` : '';
+    titolo.innerHTML = h`<span class="dato">${nomeTratta(scelta.casa, file.citta, scelta.ritorno)}</span> · seguita da ${plurale(file.giorni, 'giorno', 'giorni')}`;
     mostraStato(null);
     disegnaComprare();
     riempiDate();
@@ -339,6 +356,19 @@ async function avvia() {
     disegnaPartire();
   }
   document.addEventListener('dovai:profilo', ev => ev.detail?.attese?.push(ridisegna()));
+
+  // Se cambia la larghezza (telefono girato, finestra) i grafici si rifanno alla misura nuova.
+  let largo = volo.clientWidth;
+  let attesa = 0;
+  addEventListener('resize', () => {
+    clearTimeout(attesa);
+    attesa = setTimeout(() => {
+      if (!file || volo.clientWidth === largo) return;
+      largo = volo.clientWidth;
+      disegnaComprare();
+      disegnaVolo();
+    }, 150);
+  });
 
   scriviIndirizzo();
   await mostraTratta();

@@ -1,22 +1,19 @@
 // La logica della pagina «Storico prezzi» (/storico/): scelta della tratta, testi, weekend da mostrare, grafici.
 // Funzioni pure, senza DOM: lo stesso file gira in Node (test) e nel browser. Viene da web/storico-view.js
 // (la pagina storico della webapp), senza le basi di casa fisse: qui valgono gli aeroporti dei bacini.
-import { oraDiRoma, CITTA_DI_PARTENZA } from './formati.js';
+import { oraDiRoma, CITTA_DI_PARTENZA, MESI, plurale, giorniUTC } from './formati.js';
 import { consiglioDiTratta } from './profilo-logica.js';
 
 const GIORNO_MS = 86400e3;
-const MESI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 // Sotto questi giorni raccolti il consiglio non c'è ancora (la stessa soglia di summary.js e del biglietto).
 const GIORNI_PER_CONSIGLIO = 28;
 // Quanti mesi di weekend: in Gratis 3, come la lista dei voli; in Premium 12.
 const MESI_GRATIS = 3;
 const MESI_PREMIUM = 12;
 
-// Giorno di calendario AAAA-MM-GG → ms UTC (niente spostamenti di fuso), e ritorno.
-const giornoMs = g => Date.UTC(+g.slice(0, 4), +g.slice(5, 7) - 1, +g.slice(8, 10));
+// Da ms UTC al giorno di calendario AAAA-MM-GG (l'andata è giorniUTC di formati.js).
 const giornoDi = t => new Date(t).toISOString().slice(0, 10);
 const num = n => String(Math.round(n * 100) / 100);
-const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
 
 // ---------- Testi ----------
 
@@ -30,7 +27,7 @@ export function rigaStato(bacino, adesso) {
   const oggi = oraDiRoma(adesso).slice(0, 10);
   const giorno = quando.slice(0, 10);
   const ora = quando.slice(11, 16);
-  const prima = (giornoMs(oggi) - giornoMs(giorno)) / GIORNO_MS;
+  const prima = giorniUTC(oggi) - giorniUTC(giorno);
   if (prima <= 0) return `${giorni} · aggiornato alle ${ora}`;
   if (prima === 1) return `${giorni} · aggiornato ieri alle ${ora}`;
   return `${giorni} · aggiornato il ${+giorno.slice(8, 10)} ${MESI[+giorno.slice(5, 7) - 1]} alle ${ora}`;
@@ -58,11 +55,15 @@ export function nomeTratta(casa, citta, ritorno = false) {
 
 // ---------- Scelta della tratta ----------
 
-// Le mete di un aeroporto di casa nell'indice: [{ d, citta }] in ordine di città.
+// Le mete di un aeroporto di casa nell'indice: [{ d, citta }] in ordine di città. Vale anche una tratta che
+// seguiamo solo al ritorno (dalla meta verso casa): la sceglie scegliTratta, con ritorno.
 export function destinazioni(indice, casa) {
   const viste = new Map();
   for (const b of indice?.bacini ?? []) {
-    for (const t of b.tratte ?? []) if (t.o === casa && !viste.has(t.d)) viste.set(t.d, { d: t.d, citta: t.citta || t.d });
+    for (const t of b.tratte ?? []) {
+      const meta = t.o === casa ? t.d : t.d === casa ? t.o : null;
+      if (meta && !viste.has(meta)) viste.set(meta, { d: meta, citta: t.citta || meta });
+    }
   }
   return [...viste.values()].sort((a, b) => a.citta.localeCompare(b.citta, 'it') || a.d.localeCompare(b.d));
 }
@@ -73,6 +74,8 @@ export const haTratta = (indice, o, d) => (indice?.bacini ?? []).some(b => (b.tr
 // La tratta da mostrare: dall'indirizzo (?da=BRI&a=STN, oppure ?da=STN&a=BRI per il ritorno, o &dir=ritorno),
 // altrimenti la prima tratta del bacino: il suo primo aeroporto con mete, la prima meta per città.
 // aeroporti: { slug → [codici] } (da voli.json). Restituisce { bacino, casa, meta, ritorno }; meta null se non c'è.
+// Se l'indirizzo chiedeva una meta che non seguiamo, c'è anche nonSeguita: true (la pagina lo dice prima di ripiegare).
+// Una tratta seguita solo al ritorno si apre col ritorno.
 export function scegliTratta(indice, aeroporti, search) {
   const params = new URLSearchParams(search ?? '');
   const da = String(params.get('da') ?? '').toUpperCase();
@@ -98,9 +101,12 @@ export function scegliTratta(indice, aeroporti, search) {
   const bacino = bacinoDi(casa);
   if (!pronti.some(b => b.slug === bacino)) return { bacino, casa, meta: null, ritorno: false };
   const mete = destinazioni(indice, casa);
-  if (!mete.some(m => m.d === meta)) meta = mete[0]?.d ?? null;
-  if (!meta) return { bacino, casa, meta: null, ritorno: false };
-  return { bacino, casa, meta, ritorno: ritorno && haTratta(indice, meta, casa) };
+  const nonSeguita = Boolean(meta) && !mete.some(m => m.d === meta);
+  if (nonSeguita || !meta) meta = mete[0]?.d ?? null;
+  const segnala = nonSeguita ? { nonSeguita: true } : {};
+  if (!meta) return { bacino, casa, meta: null, ritorno: false, ...segnala };
+  const soloRitorno = !haTratta(indice, casa, meta);
+  return { bacino, casa, meta, ritorno: (ritorno || soloRitorno) && haTratta(indice, meta, casa), ...segnala };
 }
 
 // ---------- Un volo alla volta ----------
@@ -109,16 +115,16 @@ export function scegliTratta(indice, aeroporti, search) {
 export function giorniSeguiti(cambi, ultimoGiorno) {
   if (!cambi?.length) return 0;
   const primo = cambi.map(c => c[0]).sort()[0];
-  return Math.round((giornoMs(ultimoGiorno) - giornoMs(primo)) / GIORNO_MS) + 1;
+  return Math.round(giorniUTC(ultimoGiorno) - giorniUTC(primo)) + 1;
 }
 
 // ---------- Quando partire ----------
 
 // Il venerdì da cui partono i weekend da mostrare: quello in corso di venerdì, sabato e domenica, altrimenti il prossimo.
 function primoVenerdi(oggi) {
-  const giorno = new Date(giornoMs(oggi)).getUTCDay();
+  const giorno = new Date(giorniUTC(oggi) * GIORNO_MS).getUTCDay();
   const indietro = [5, 6, 0].includes(giorno) ? (giorno + 2) % 7 : -(5 - giorno);
-  return giornoMs(oggi) - indietro * GIORNO_MS;
+  return (giorniUTC(oggi) - indietro) * GIORNO_MS;
 }
 
 function piuMesi(oggi, mesi) {
@@ -160,12 +166,14 @@ export function piuEconomico(weekend) {
 
 // ---------- Grafici (da web/storico-view.js) ----------
 
+// Copia di web/storico-view.js: tenerle uguali.
 export function scale(d0, d1, r0, r1) {
   if (d0 === d1) return () => (r0 + r1) / 2; // un solo valore (es. un giorno di storico): al centro
   return v => r0 + ((v - d0) / (d1 - d0)) * (r1 - r0);
 }
 
 // Gli estremi dell'asse dei prezzi: a decine, almeno 20 € di escursione.
+// Copia di web/storico-view.js: tenerle uguali.
 export function priceDomain(serie) {
   if (!serie.length) return [0, 20];
   let lo = Math.max(0, Math.floor(Math.min(...serie) / 10) * 10);
@@ -179,6 +187,7 @@ export function priceDomain(serie) {
 }
 
 // Righe della curva [settimana, mediana, p25, p75, n] → linea sulle mediane e fascia chiusa p25–p75.
+// Copia di web/storico-view.js: tenerle uguali.
 export function curvePaths(curva, sx, sy) {
   if (!curva.length) return { line: '', band: '' };
   const pt = (x, y) => `${num(sx(x))},${num(sy(y))}`;
@@ -189,13 +198,14 @@ export function curvePaths(curva, sx, sy) {
 }
 
 // Cambi [giorno, stato, prezzo] → serie a gradini giorno per giorno fino a ultimoGiorno; stato ≠ prezzo → null.
+// Copia di web/storico-view.js: tenerle uguali.
 export function stepPoints(cambi, ultimoGiorno) {
   if (!cambi.length) return [];
   const ordinati = [...cambi].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   const out = [];
   let i = 0;
   let cur = null;
-  for (let t = giornoMs(ordinati[0][0]); t <= giornoMs(ultimoGiorno); t += GIORNO_MS) {
+  for (let t = giorniUTC(ordinati[0][0]) * GIORNO_MS; t <= giorniUTC(ultimoGiorno) * GIORNO_MS; t += GIORNO_MS) {
     const giorno = giornoDi(t);
     while (i < ordinati.length && ordinati[i][0] <= giorno) {
       cur = ordinati[i][1] === 'prezzo' ? ordinati[i][2] ?? null : null;
@@ -207,6 +217,7 @@ export function stepPoints(cambi, ultimoGiorno) {
 }
 
 // Date di partenza ≥ ultimoGiorno con almeno un prezzo, crescenti.
+// Copia di web/storico-view.js: tenerle uguali.
 export function upcomingDepartures(voli, ultimoGiorno) {
   return voli
     .filter(([data, cambi]) => data >= ultimoGiorno && cambi.some(c => c[1] === 'prezzo' && c[2] != null))

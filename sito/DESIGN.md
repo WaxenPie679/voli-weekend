@@ -75,3 +75,19 @@ Telefono prima: un biglietto per riga. `.biglietti` = `auto-fill, minmax(320px, 
 - Sul telefono l'etichetta «Tipo di weekend» c'è solo per i lettori di schermo.
 - Apertura e introduzione del bacino strette: l'introduzione sta dentro l'apertura (`extra`); sul telefono margini ridotti e filtri più stretti, perché la striscia non spinga giù i biglietti.
 - Misure del 25/11/2026 a 375×812 (inizio del primo biglietto): home 704, Puglia 784, Roma 762. Milano e Bergamo 838: era già fuori prima della striscia (836), per l'introduzione più lunga. Da computer il primo biglietto è quello del giorno, nell'apertura.
+
+## Profilo Gratis / Premium d'esempio
+
+Solo con `PROFILO_ESEMPIO` (`sito/config.js`); senza JavaScript non si vede e il sito resta Gratis.
+
+- **Interruttore** (`parti/intestazione.js`, `js/profilo.js`): due segmenti a pillola come quelli dei filtri, su panna velata sopra il limone; la voce scelta è moro con testo carta. È un `radiogroup` («Profilo del sito»), si usa anche con le frecce. Da computer sta a destra prima del menu; **sul telefono** sta nella riga del logo, a destra e più piccolo (13 px, alto 36 px dentro la pillola), e il menu resta nella riga sotto: la testata è 102 px come senza interruttore.
+- **Striscia** sotto la testata: moro con testo carta e link limone, solo in Premium («Stai guardando Premium d'esempio…», «Torna a Gratis») o se i dati Premium non arrivano. La riga d'errore è `role="status"` e non è mai `display:none` (vuota è alta 0), così i lettori di schermo la annunciano; l'errore dice anche cosa succede («Resti in Gratis: riprova tra un minuto»), con un pallino limone davanti.
+- **Etichetta «Premium»**: piccola pillola foglia chiara (`--fondo-foglia`), testo moro in mono maiuscolo, sulle voci che in Gratis avevano il lucchetto. «Guarda com'è Premium, con i dati veri» è un link in grassetto che cambia profilo sul posto.
+
+## Storico prezzi (/storico/)
+
+- **Scelta della tratta** nella scheda dei filtri: da dove, dove, direzione (Andata/Ritorno come segmenti; una direzione che non seguiamo è spenta). Una tratta chiesta dall'indirizzo che non seguiamo ha prima una riga su foglia chiara («Questa tratta non la seguiamo ancora: ecco la prima che seguiamo da Bari»); un aeroporto senza tratte dice «Da questo aeroporto non seguiamo ancora nessuna tratta».
+- **Tre sezioni** separate da una linea sottile, H2 in Gabarito. «Quando comprare» in Gratis è un riquadro foglia chiaro col lucchetto e «Passa a Premium»; in Premium i grafici.
+- **Grafici** SVG su panna con bordo tenue: linea moro e fascia foglia (Quando comprare), linea a gradini ruggine con pallino sull'ultimo prezzo (Un volo alla volta). Scritte degli assi in mono 12 px, moro chiaro: il disegno è largo quanto il suo posto, così restano 12 px anche sul telefono; le tacche stanno ad almeno 80 px. Due compagnie affiancate solo da 900 px.
+- **Quando partire**: una colonna moro per weekend, alta quanto il prezzo più basso; la più economica in ruggine; quella aperta ha un contorno moro staccato. Il prezzo in evidenza non va mai a capo. In Gratis, dopo i 3 mesi, **colonne grigie** (moro al 12%) con lucchetto e «Passa a Premium»: da computer a destra, sul telefono sotto, larghe quanto la pagina. In Premium 12 mesi: sul telefono le colonne scorrono di lato dentro il loro riquadro.
+- **Biglietto aperto** sotto le colonne: lo stesso biglietto della lista, ma senza «Ricevilo prima la prossima volta» né «Storico prezzi» (`nelloStorico`).

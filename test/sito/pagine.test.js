@@ -111,6 +111,17 @@ test('biglietto: «Da sapere» solo per gli aeroporti lontani, «Altre date» so
   assert.ok(conAltre.includes('54 € a/r'));
 });
 
+test('biglietto nello storico: niente «Ricevilo prima» (ancora assente) né «Storico prezzi» (la stessa pagina)', () => {
+  const fuori = biglietto(volo, { adesso, aperto: true });
+  assert.ok(fuori.includes('href="#te-lo-scriviamo"'));
+  assert.ok(fuori.includes('href="/storico/?da='));
+  const dentro = biglietto(volo, { adesso, aperto: true, nelloStorico: true });
+  assert.ok(!dentro.includes('te-lo-scriviamo'));
+  assert.ok(!dentro.includes('/storico/'));
+  assert.ok(!dentro.includes('matrice__altro'), 'senza altre date il blocco non c\'è');
+  assert.ok(dentro.includes('Vedi su Kiwi'));
+});
+
 test('biglietto: i testi dei dati vengono sempre puliti', () => {
   const html = biglietto({ ...volo, citta: '<img src=x>' }, { adesso });
   assert.ok(!html.includes('<img src=x>'));
@@ -734,7 +745,8 @@ test('storico: H1, le tre sezioni e i testi di stato', () => {
   const testo = leggibile(p.html);
   assert.ok(p.html.includes('<h1>Storico dei prezzi dei voli del weekend</h1>'));
   for (const t of ['Quando comprare', 'Un volo alla volta', 'Quando partire', 'Da dove parti', 'Dove vuoi andare', 'Andata', 'Ritorno', 'Data di partenza',
-    'Carico i prezzi…', 'Lo storico adesso non si carica. Riprova tra un minuto.', 'Lo storico di questo bacino parte stanotte.']) {
+    'Carico i prezzi…', 'Lo storico adesso non si carica. Riprova tra un minuto.', 'Lo storico di questo bacino parte stanotte.',
+    'Da questo aeroporto non seguiamo ancora nessuna tratta.']) {
     assert.ok(testo.includes(t), `manca «${t}»`);
   }
   for (const id of ['quando-comprare', 'un-volo', 'quando-partire']) assert.ok(sezioneDi(p.html, id), `manca la sezione ${id}`);

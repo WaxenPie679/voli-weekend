@@ -114,8 +114,10 @@ export function pagina({ affiliato = KIWI_AFFILIATO, profiloEsempio = PROFILO_ES
     <p class="storico-stato" data-stato="carico" role="status">Carico i prezzi…</p>
     <p class="storico-stato" data-stato="errore" hidden>Lo storico adesso non si carica. Riprova tra un minuto.</p>
     <p class="storico-stato" data-stato="non-pronto" hidden>Lo storico di questo bacino parte stanotte.</p>
+    <p class="storico-stato" data-stato="senza-tratte" hidden>Da questo aeroporto non seguiamo ancora nessuna tratta.</p>
     <noscript><p class="storico-stato">Per vedere lo storico serve JavaScript.</p></noscript>
     <div class="storico-tratta" data-tratta hidden>
+      <p class="storico-avviso" data-avviso hidden></p>
       <p class="storico-tratta__titolo" data-titolo></p>
       ${grezzo(quandoComprare(profiloEsempio))}
       ${grezzo(unVolo())}

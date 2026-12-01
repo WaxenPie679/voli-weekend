@@ -1271,20 +1271,38 @@ html:not([data-profilo="premium"]) .profilo__voce[data-profilo-scegli="gratis"],
 html[data-profilo="premium"] .profilo__voce[data-profilo-scegli="premium"] { background: var(--moro); color: var(--carta); }
 .profilo__voce[aria-busy="true"] { cursor: progress; opacity: .7; }
 
-/* Sul telefono l'interruttore prende una riga sua sotto logo e menu. */
+/* Sul telefono l'interruttore sta nella riga del logo, a destra, più piccolo; il menu resta nella riga sotto.
+   Così la testata non cresce e il primo biglietto non scende. */
 @media (max-width: 639px) {
-  .intestazione__riga { flex-wrap: wrap; row-gap: 0; }
-  .profilo { order: 3; margin: 0 auto 8px; }
+  .intestazione__riga:has(.profilo) { flex-wrap: wrap; row-gap: 0; column-gap: 12px; }
+  .intestazione__riga:has(.profilo) .intestazione__menu { order: 3; flex-basis: 100%; }
+  .profilo { margin-inline: auto 0; padding: 2px; }
+  .profilo__voce { min-height: 36px; padding: 0 10px; font-size: .8125rem; }
+}
+@media (max-width: 359px) {
+  .profilo__voce { padding: 0 8px; font-size: .75rem; }
 }
 
-/* La striscia sotto la testata: dice che Premium è un esempio, oppure che i dati Premium non arrivano. */
-.profilo-striscia { display: none; background: var(--moro); color: var(--carta); font-size: .875rem; line-height: 1.4; }
+/* La striscia sotto la testata: dice che Premium è un esempio, oppure che i dati Premium non arrivano.
+   Non è mai display:none (con JavaScript): la riga d'errore è una regione role="status" e deve già esserci
+   quando profilo.js ci scrive, se no i lettori di schermo non la annunciano. Vuota è alta 0. */
+.profilo-striscia { color: var(--carta); font-size: .875rem; line-height: 1.4; }
 html[data-profilo="premium"] .profilo-striscia,
-html[data-profilo-errore] .profilo-striscia { display: block; }
-.profilo-striscia__riga { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-block: 8px; }
+html[data-profilo-errore] .profilo-striscia { background: var(--moro); }
+.profilo-striscia__riga { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+html[data-profilo="premium"] .profilo-striscia__riga,
+html[data-profilo-errore] .profilo-striscia__riga { padding-block: 8px; }
 .profilo-striscia p { margin: 0; }
-.profilo-striscia a { color: var(--limone); font-weight: 700; }
-.profilo-striscia__errore:empty { display: none; }
+.profilo-striscia__errore:empty { flex-basis: 0; }
+.profilo-striscia a { color: var(--limone); font-weight: 700; text-underline-offset: 3px; }
+.profilo-striscia a:focus-visible { outline: 2px solid var(--limone); outline-offset: 2px; border-radius: 2px; }
+/* L'errore si riconosce dal segno, non solo dal testo: un pallino limone prima della frase. */
+.profilo-striscia__errore:not(:empty)::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--limone); vertical-align: 1px; }
+@media (max-width: 639px) {
+  .profilo-striscia { font-size: .8125rem; }
+  html[data-profilo="premium"] .profilo-striscia__riga,
+  html[data-profilo-errore] .profilo-striscia__riga { padding-block: 6px; }
+}
 
 /* La piccola etichetta «Premium» sulle voci che il lucchetto chiudeva. */
 .etichetta-premium {
@@ -1358,7 +1376,7 @@ html[data-profilo="premium"] .premium-chiuso { display: none; }
 
 /* I grafici: moro per la linea, foglia per la fascia, righe tenui; testo in mono. */
 .storico-comprare { display: grid; gap: 28px; }
-@media (min-width: 900px) { .storico-comprare { grid-template-columns: 1fr 1fr; } .storico-comprare > .storico-parte__spiega { grid-column: 1 / -1; } }
+@media (min-width: 900px) { .storico-comprare--due { grid-template-columns: 1fr 1fr; } .storico-comprare--due > .storico-parte__spiega { grid-column: 1 / -1; } }
 .storico-figura { display: grid; gap: 8px; margin: 0; }
 .storico-figura__titolo { font-family: var(--font-titolo); font-weight: 700; font-size: 1.125rem; }
 .storico-consiglio { margin: 0; font-weight: 500; }
@@ -1373,16 +1391,17 @@ html[data-profilo="premium"] .premium-chiuso { display: none; }
 
 /* Quando partire: una colonna per weekend, alta quanto il prezzo più basso; il più economico in ruggine. */
 .storico-evidenza { margin: 0; font-size: 1.0625rem; }
-.storico-evidenza strong { color: var(--ruggine); font-family: var(--font-titolo); }
+.storico-evidenza strong { color: var(--ruggine); font-family: var(--font-titolo); white-space: nowrap; }
 .storico-weekend { display: flex; align-items: stretch; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-.storico-weekend__colonne { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(22px, 1fr); gap: 4px; flex: 1 0 auto; min-width: min(100%, 320px); height: 180px; }
+.storico-weekend__colonne { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(14px, 1fr); gap: 4px; flex: 1 0 auto; min-width: min(100%, 320px); height: 180px; }
 .colonna {
   position: relative; display: flex; flex-direction: column; justify-content: flex-end;
-  min-width: 22px; height: 100%; padding: 0 0 20px; border: 0; background: none; font: inherit; cursor: pointer;
+  min-width: 14px; height: 100%; padding: 0 0 20px; border: 0; background: none; font: inherit; cursor: pointer;
 }
 .colonna__barra { display: block; height: var(--h, 6%); border-radius: 6px 6px 2px 2px; background: var(--moro); }
 .colonna--migliore .colonna__barra { background: var(--ruggine); }
-.colonna[aria-pressed="true"] .colonna__barra { outline: 3px solid var(--limone); outline-offset: 1px; }
+/* Il weekend aperto sotto: un contorno moro staccato dalla barra (si vede anche sulla ruggine) e un trattino sotto. */
+.colonna[aria-pressed="true"] .colonna__barra { outline: 2px solid var(--moro); outline-offset: 2px; }
 .colonna:hover .colonna__barra { background: var(--moro-medio); }
 .colonna--migliore:hover .colonna__barra { background: var(--ruggine-scura); }
 .colonna:focus-visible { outline: 2px solid var(--ruggine); outline-offset: 2px; }
@@ -1397,4 +1416,15 @@ html[data-profilo="premium"] .premium-chiuso { display: none; }
 .storico-oltre__colonne { display: grid; grid-auto-flow: column; align-items: end; gap: 4px; height: 60px; }
 .storico-oltre__colonne span { display: block; height: 100%; border-radius: 6px 6px 2px 2px; background: rgb(42 26 20 / .12); }
 .storico-dettaglio .biglietti--uno { grid-template-columns: minmax(0, 420px); }
+.storico-avviso { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--fondo-foglia); font-size: .9375rem; }
+/* Telefono: le colonne grigie col lucchetto vanno sotto i 3 mesi, larghe quanto la pagina (di fianco uscirebbero dallo schermo);
+   le colonne vere restano larghe abbastanza da toccarle (in Premium scorrono di lato dentro il loro riquadro). */
+@media (max-width: 639px) {
+  .storico-weekend { flex-wrap: wrap; row-gap: 12px; }
+  .storico-weekend__colonne { grid-auto-columns: minmax(20px, 1fr); height: 150px; }
+  .colonna { min-width: 20px; }
+  .storico-oltre { width: 100%; grid-template-columns: auto 1fr; align-items: center; column-gap: 14px; }
+  .storico-oltre__colonne { grid-row: span 2; width: 96px; height: 56px; }
+  .storico-oltre p:last-child { grid-column: 2; }
+}
 .storico-oltre .lucchetto { white-space: normal; }

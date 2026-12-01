@@ -7,6 +7,7 @@
 // 4. premium.json che risponde 500: striscia d'errore e lista Gratis;
 // 5. ?volo= di un volo solo Premium in Gratis: il riquadro «Questo volo si vede con Premium», che lo apre;
 // 6. senza JavaScript: niente interruttore, lucchetti come oggi;
+// 13. telefono 375 px: interruttore nella riga del logo, nessuno scorrimento di lato;
 // 11. /storico/?da=BRI&a=STN: in Premium un grafico (svg[role=img]) in «Quando comprare», in Gratis nessuno;
 //     «Un volo alla volta» e «Quando partire» disegnati; il cambio di profilo li rifà sul posto.
 // Uso: node scripts/prova-profilo.mjs [--data <cartella>]. Esce con 1 se qualcosa non va.
@@ -154,6 +155,22 @@ async function prova(tipo) {
       await contesto.close();
     }
 
+    // 4b · La riga d'errore (role="status") è già nella pagina prima dell'errore, così i lettori di schermo la annunciano.
+    {
+      const { contesto, pagina } = await apri(browser, { prepara: c => c.route('**/premium.json', r => r.fulfill({ status: 500, body: 'no' })) });
+      await pagina.goto(`${BASE}/puglia/`);
+      await pagina.waitForSelector('.filtri--vivo');
+      const resa = () => pagina.evaluate(() => {
+        for (let el = document.querySelector('.profilo-striscia__errore'); el; el = el.parentElement) if (getComputedStyle(el).display === 'none') return false;
+        return true;
+      });
+      controlla(await resa(), 'la riga d\'errore c\'è già (non display:none) prima dell\'errore');
+      await pagina.locator('[role="radio"][data-profilo-scegli="premium"]').click();
+      await pagina.waitForSelector('.profilo-striscia__errore:not(:empty)', { timeout: 15000 });
+      controlla(await resa() && await pagina.getByText('I dati Premium adesso non si caricano.').isVisible(), 'dopo il clic l\'errore si vede nella stessa riga');
+      await contesto.close();
+    }
+
     // 5 · ?volo= di un volo solo Premium aperto in Gratis.
     if (soloPremium) {
       const { contesto, pagina, errori } = await apri(browser);
@@ -293,7 +310,29 @@ async function prova(tipo) {
       await pagina.waitForSelector('[data-colonne] .colonna', { timeout: 15000 });
       controlla(await pagina.locator('#quando-comprare svg[role="img"]').count() === 0, 'storico aperto in Gratis: nessun svg[role=img] in «Quando comprare»');
       controlla(await pagina.locator('[data-titolo]').textContent().then(t => t.startsWith('Bari → Londra')), 'la tratta dall\'indirizzo');
+      // Il biglietto aperto qui non rimanda a sé stesso né all'ancora #te-lo-scriviamo, che qui non c'è.
+      controlla(await pagina.locator('[data-dettaglio] a[href="#te-lo-scriviamo"], [data-dettaglio] a[href^="/storico/"]').count() === 0, 'nel biglietto dello storico niente «Ricevilo prima» né «Storico prezzi»');
+      // Una tratta che non seguiamo: lo si dice, poi la prima che seguiamo da lì.
+      await pagina.goto(`${BASE}/storico/?da=BRI&a=XXX`);
+      await pagina.waitForSelector('[data-avviso]:not([hidden])', { timeout: 15000 }).catch(() => {});
+      controlla((await pagina.locator('[data-avviso]').textContent()).startsWith('Questa tratta non la seguiamo ancora'), 'tratta non seguita: la riga che lo dice');
       controlla(errori.length === 0, `storico Gratis: nessun errore in console ${errori.join(' | ')}`);
+      await contesto.close();
+    }
+
+    // 13 · Telefono: l'interruttore sta nella riga del logo, la testata non cresce; niente scorrimento di lato.
+    {
+      const { contesto, pagina } = await apri(browser, { opzioni: { viewport: { width: 375, height: 812 } } });
+      for (const indirizzo of ['/', '/?profilo=premium', '/storico/?da=BRI&a=STN', '/storico/?da=BRI&a=STN&profilo=premium']) {
+        await pagina.goto(`${BASE}${indirizzo}`);
+        await pagina.waitForTimeout(800);
+        const m = await pagina.evaluate(() => {
+          const logo = document.querySelector('.intestazione__logo').getBoundingClientRect();
+          const voce = document.querySelector('.profilo').getBoundingClientRect();
+          return { testa: document.querySelector('.intestazione').offsetHeight, stessaRiga: Math.abs((logo.top + logo.bottom) / 2 - (voce.top + voce.bottom) / 2) < 6, lato: document.documentElement.scrollWidth - innerWidth };
+        });
+        controlla(m.stessaRiga && m.testa <= 112 && m.lato <= 0, `telefono ${indirizzo}: interruttore accanto al logo, testata ${m.testa} px, scorrimento di lato ${m.lato}`);
+      }
       await contesto.close();
     }
 
