@@ -1376,14 +1376,8 @@ html[data-profilo="premium"] .premium-chiuso { display: none; }
 
 /* I grafici: moro per la linea, foglia per la fascia, righe tenui; testo in mono. */
 .storico-comprare { display: grid; gap: 16px; }
-/* I tre segmenti di «Quando comprare»: bottoni radio (role="radio") come i segmenti dei filtri; il primo è più largo. */
+/* La Direzione a tre voci (Andata e ritorno | Andata | Ritorno): la prima è più larga. */
 .segmenti--tre { grid-template-columns: minmax(max-content, 1.4fr) 1fr 1fr; }
-.storico-segmenti { max-width: 460px; }
-.storico-segmenti .segmento { padding: 0 10px; border: 0; background: none; font-family: inherit; color: var(--moro-chiaro); cursor: pointer; }
-.storico-segmenti .segmento:hover:not(:disabled):not([aria-checked="true"]) { color: var(--moro); background: rgb(42 26 20 / .06); }
-.storico-segmenti .segmento[aria-checked="true"] { background: var(--moro); color: var(--carta); }
-.storico-segmenti .segmento:focus-visible { outline: 2px solid var(--ruggine); outline-offset: 2px; }
-.storico-segmenti .segmento:disabled { opacity: .45; cursor: not-allowed; }
 /* «Come leggere il grafico»: chiuso, si apre col tocco; la freccia è disegnata (niente caratteri freccia nel testo). */
 .storico-info { max-width: 760px; border: 1px solid var(--linea); border-radius: 12px; background: var(--panna); }
 .storico-info > summary {

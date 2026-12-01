@@ -1,5 +1,5 @@
 // La pagina «Storico prezzi» nel browser: sceglie la tratta, carica il suo file di storico/ e disegna le tre parti.
-// - Quando comprare (solo Premium d'esempio): tre segmenti (Andata e ritorno | Andata | Ritorno) e il grafico relativo
+// - Quando comprare (solo Premium d'esempio): segue la Direzione in alto (Andata e ritorno | Andata | Ritorno); il grafico relativo
 //   (storico-grafico.js): quanto costa lo stesso volo / weekend settimana per settimana rispetto alla settimana della
 //   partenza. Si tocca o si trascina: il riquadro sotto dice la settimana. Sotto, il consiglio (testoQuandoComprareRelativo).
 // - Tracking volo singolo: la linea a gradini del prezzo di un volo da quando lo seguiamo.
@@ -115,6 +115,9 @@ async function avvia() {
   const aeroporti = Object.fromEntries((gratis.bacini ?? []).map(b => [b.slug, b.aeroporti]));
   const futuri = daPartire(gratis.voli ?? [], adesso);
   let scelta = scegliTratta(indice, aeroporti, location.search);
+  // La Direzione in alto vale per tutta la pagina: Andata e ritorno (senza ?dir=), Andata (?dir=andata), Ritorno (?dir=ritorno).
+  const vistaDa = search => (scelta.ritorno ? 'ritorno' : new URLSearchParams(search).get('dir') === 'andata' ? 'andata' : 'ar');
+  let vista = vistaDa(location.search);
   let file = null;
   let turno = 0;
   const tratte = new Map();
@@ -137,7 +140,7 @@ async function avvia() {
       const u = new URL(location.href);
       u.searchParams.set('da', scelta.casa ?? '');
       if (scelta.meta) u.searchParams.set('a', scelta.meta); else u.searchParams.delete('a');
-      if (scelta.ritorno) u.searchParams.set('dir', 'ritorno'); else u.searchParams.delete('dir');
+      if (vista === 'ar') u.searchParams.delete('dir'); else u.searchParams.set('dir', vista);
       history.replaceState(history.state, '', u.pathname + u.search + u.hash);
     } catch {
       // Alcuni browser limitano replaceState: l'indirizzo resta com'è.
@@ -154,16 +157,14 @@ async function avvia() {
     // Una direzione si sceglie solo se ne seguiamo la tratta (alcune le seguiamo solo al ritorno).
     const c = { andata: scelta.meta && haTratta(indice, scelta.casa, scelta.meta), ritorno: scelta.meta && haTratta(indice, scelta.meta, scelta.casa) };
     for (const r of direzioni) {
-      r.checked = (r.value === 'ritorno') === scelta.ritorno;
-      r.disabled = !c[r.value];
+      r.checked = r.value === vista;
+      r.disabled = !c[r.value === 'ritorno' ? 'ritorno' : 'andata'];
     }
   }
 
   // ---------- 1 · Quando comprare (Premium) ----------
   // Andata e ritorno e Andata usano il file casa→meta, Ritorno quello meta→casa: l'altro file si chiede quando serve
-  // (trattaFile lo tiene in cache). Un segmento senza file, o Andata e ritorno senza il campo, è spento.
-  const segGruppo = comprare?.querySelector('[data-comprare-segmenti]');
-  const segBottoni = segGruppo ? [...segGruppo.querySelectorAll('[data-segmento]')] : [];
+  // (trattaFile lo tiene in cache). Una scelta della Direzione senza file, o Andata e ritorno senza curva, è spenta.
   const intro = comprare?.querySelector('[data-comprare-intro]');
   const infoTesto = comprare?.querySelector('[data-comprare-info-testo]');
   const figure = comprare?.querySelector('[data-comprare-figure]');
@@ -191,14 +192,11 @@ async function avvia() {
     return d;
   }
 
+  // La Direzione in alto mostra la vista disegnata e spegne quelle senza dati.
   function aggiornaSegmenti(disp) {
-    for (const b of segBottoni) {
-      const s = b.dataset.segmento;
-      const scelto = s === segmento;
-      b.setAttribute('aria-checked', String(scelto));
-      b.tabIndex = scelto ? 0 : -1;
-      b.disabled = !disp[s];
-      b.setAttribute('aria-disabled', String(!disp[s]));
+    for (const r of direzioni) {
+      r.checked = r.value === segmento;
+      r.disabled = !disp[r.value];
     }
   }
 
@@ -289,30 +287,6 @@ async function avvia() {
         .then(() => { if (mio === turnoComprare) aggiornaSegmenti(disponibili()); });
     }
   }
-
-  function scegliSegmento(s, conFuoco = false) {
-    if (s === segmento) return;
-    // Un tocco è un nuovo tentativo: se il file di quel segmento non si era caricato, si richiede.
-    mancanti.delete(chiaveDi(dirDi(s)));
-    segmento = s;
-    aggiornaSegmenti(disponibili());
-    if (conFuoco) segBottoni.find(b => b.dataset.segmento === s)?.focus();
-    disegnaComprare().catch(e => console.warn('DoVai storico:', e));
-  }
-  segGruppo?.addEventListener('click', ev => {
-    const b = ev.target.closest?.('[data-segmento]');
-    if (b && !b.disabled) scegliSegmento(b.dataset.segmento);
-  });
-  // Come un radiogroup: le frecce passano al segmento acceso vicino e lo scelgono.
-  segGruppo?.addEventListener('keydown', ev => {
-    const avanti = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
-    if (!avanti) return;
-    ev.preventDefault();
-    const accesi = segBottoni.filter(b => !b.disabled);
-    const i = accesi.findIndex(b => b.dataset.segmento === segmento);
-    const prossimo = accesi[(i + avanti + accesi.length) % accesi.length];
-    if (prossimo) scegliSegmento(prossimo.dataset.segmento, true);
-  });
 
   // ---------- 2 · Tracking volo singolo ----------
   function opzioniDate() {
@@ -436,10 +410,12 @@ async function avvia() {
     avviso.textContent = scelta.nonSeguita ? `Questa tratta non la seguiamo ancora: ecco la prima che seguiamo da ${CITTA_DI_PARTENZA[scelta.casa] ?? scelta.casa}.` : '';
     titolo.innerHTML = h`<span class="dato">${nomeTratta(scelta.casa, cittaMeta(scelta.meta, file.citta), scelta.ritorno)}</span> · seguita da ${plurale(file.giorni, 'giorno', 'giorni')}`;
     mostraStato(null);
-    // «Quando comprare» si apre seguendo la Direzione in alto: Andata → Andata e ritorno, Ritorno → Ritorno.
+    // «Quando comprare» disegna la Direzione scelta in alto; se quella non ha dati (Andata e ritorno senza curva) ripiega.
     // Una tratta (ri)aperta è un nuovo giro: i file che prima non si caricavano si possono richiedere.
     mancanti.clear();
-    segmento = segmentoIniziale(scelta.ritorno, disponibili());
+    const disp = disponibili();
+    segmento = disp[vista] ? vista : segmentoIniziale(scelta.ritorno, disp);
+    aggiornaSegmenti(disp);
     disegnaComprare().catch(e => console.warn('DoVai storico:', e));
     riempiDate();
     disegnaVolo();
@@ -448,15 +424,16 @@ async function avvia() {
 
   function cambiaTratta(search) {
     scelta = scegliTratta(indice, aeroporti, search);
+    vista = vistaDa(search);
     weekendScelto = null;
     scriviIndirizzo();
     mostraTratta().catch(e => console.warn('DoVai storico:', e));
   }
 
   sceltaDa.addEventListener('change', () => cambiaTratta(`?da=${sceltaDa.value}`));
-  sceltaA.addEventListener('change', () => cambiaTratta(`?da=${scelta.casa}&a=${sceltaA.value}`));
+  sceltaA.addEventListener('change', () => cambiaTratta(`?da=${scelta.casa}&a=${sceltaA.value}${vista === 'ar' ? '' : `&dir=${vista}`}`));
   for (const r of direzioni) {
-    r.addEventListener('change', () => cambiaTratta(`?da=${scelta.casa}&a=${scelta.meta}${r.value === 'ritorno' ? '&dir=ritorno' : ''}`));
+    r.addEventListener('change', () => cambiaTratta(`?da=${scelta.casa}&a=${scelta.meta}${r.value === 'ar' ? '' : `&dir=${r.value}`}`));
   }
   sceltaData.addEventListener('change', disegnaVolo);
   pagina.querySelector('.storico-scelta').addEventListener('submit', ev => ev.preventDefault());

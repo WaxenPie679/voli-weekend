@@ -773,21 +773,18 @@ test('storico: in Gratis «Quando comprare» ha solo il lucchetto, «Passa a Pre
   assert.ok(!leggibile(spento).includes("Guarda com'è Premium"));
 });
 
-test('storico: in Premium «Quando comprare» ha i tre segmenti, il riquadro «Come leggere il grafico» e il riquadro della settimana', () => {
+test('storico: un solo selettore Andata e ritorno | Andata | Ritorno, in alto; «Quando comprare» ha il riquadro info e quello della settimana', () => {
   const p = storico({ ...ctx, profiloEsempio: true });
+  const radio = [...p.html.matchAll(/<input [^>]*name="dir"[^>]*>([^<]+)</g)];
+  assert.deepEqual(radio.map(m => m[0].match(/value="([^"]+)"/)?.[1]), ['ar', 'andata', 'ritorno']);
+  assert.deepEqual(radio.map(m => m[1]), ['Andata e ritorno', 'Andata', 'Ritorno']);
+  assert.match(radio[0][0], /checked/);
   const sezione = sezioneDi(p.html, 'quando-comprare');
-  const gruppo = sezione.match(/<div [^>]*data-comprare-segmenti[^>]*>[\s\S]*?<\/div>/)?.[0] ?? '';
-  assert.match(gruppo, /role="radiogroup"/);
-  const bottoni = gruppo.match(/<button [^>]*>/g) ?? [];
-  assert.deepEqual(bottoni.map(b => b.match(/data-segmento="([^"]+)"/)?.[1]), ['ar', 'andata', 'ritorno']);
-  for (const b of bottoni) assert.match(b, /role="radio"/);
-  assert.deepEqual([...gruppo.matchAll(/>([^<]+)<\/button>/g)].map(m => m[1]), ['Andata e ritorno', 'Andata', 'Ritorno']);
+  assert.ok(!/data-segmento|role="radiogroup"/.test(sezione), 'nessun secondo selettore dentro «Quando comprare»');
   assert.match(sezione, /<details [^>]*data-comprare-info[^>]*>\s*<summary[^>]*>Come leggere il grafico<\/summary>/);
   const pannello = sezione.match(/<[a-z]+ [^>]*data-comprare-settimana[^>]*>/)?.[0] ?? '';
   assert.match(pannello, /aria-live="polite"/);
   assert.ok(sezione.includes('data-comprare-grafico') && sezione.includes('data-comprare-consiglio'));
-  // Senza profilo d'esempio niente segmenti: solo il lucchetto.
-  assert.ok(!sezioneDi(storico({ ...ctx, profiloEsempio: false }).html, 'quando-comprare').includes('data-comprare-segmenti'));
 });
 
 test('storico: «Un volo alla volta» si chiama «Tracking volo singolo»', () => {

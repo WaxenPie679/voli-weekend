@@ -35,8 +35,9 @@ function scelta() {
   </div>
   <div class="filtri__campo">
     <span class="filtri__etichetta" id="s-dir">Direzione</span>
-    <div class="segmenti" role="group" aria-labelledby="s-dir">
-      <label class="segmento"><input class="segmento__scelta" type="radio" name="dir" value="andata" checked>Andata</label>
+    <div class="segmenti segmenti--tre" role="group" aria-labelledby="s-dir">
+      <label class="segmento"><input class="segmento__scelta" type="radio" name="dir" value="ar" checked>Andata e ritorno</label>
+      <label class="segmento"><input class="segmento__scelta" type="radio" name="dir" value="andata">Andata</label>
       <label class="segmento"><input class="segmento__scelta" type="radio" name="dir" value="ritorno">Ritorno</label>
     </div>
   </div>
@@ -44,16 +45,11 @@ function scelta() {
 </form>`;
 }
 
-// Il pezzo Premium di «Quando comprare»: i tre segmenti, la frase, il riquadro «Come leggere il grafico» e una figura
-// vuota (grafico, riquadro della settimana, consiglio) che storico.js riempie e, in Andata/Ritorno, ripete per compagnia.
-// Si apre su Andata e ritorno (storico.js lo cambia se la tratta o ?dir= lo chiedono). Nessun grafico preparato qui.
+// Il pezzo Premium di «Quando comprare»: la frase, il riquadro «Come leggere il grafico» e una figura vuota
+// (grafico, riquadro della settimana, consiglio) che storico.js riempie e, in Andata/Ritorno, ripete per compagnia.
+// Segue la Direzione in alto (Andata e ritorno | Andata | Ritorno): un solo selettore per tutta la pagina.
 function comprarePremium() {
-  const segmento = (valore, testo, scelto) =>
-    h`<button class="segmento" type="button" role="radio" data-segmento="${valore}" aria-checked="${String(scelto)}" tabindex="${scelto ? '0' : '-1'}">${testo}</button>`;
   return h`<div class="storico-comprare se-premium" data-comprare>
-    <div class="segmenti segmenti--tre storico-segmenti" role="radiogroup" aria-label="Quale prezzo" data-comprare-segmenti>
-      ${grezzo(segmento('ar', 'Andata e ritorno', true))}${grezzo(segmento('andata', 'Andata', false))}${grezzo(segmento('ritorno', 'Ritorno', false))}
-    </div>
     <p class="storico-parte__spiega" data-comprare-intro>${introQuandoComprare('weekend')}</p>
     <details class="storico-info" data-comprare-info>
       <summary>Come leggere il grafico</summary>
