@@ -310,10 +310,22 @@ test('buildSummary: relativa per compagnia, solo dai voli visti fino alla parten
 });
 
 test('buildSummary: voli oltre 52 settimane non entrano nella relativa', () => {
-  const days = [{ day: '2026-11-12', rows: [row('ryanair', 'BDS', 'TRN', '2027-12-01', 'prezzo', 30)] }];
+  // A parte a 52 settimane dalla prima notte, B a 53; entrambi visti anche fino alla partenza (settimana 0)
+  const days = [
+    { day: '2026-11-12', rows: [
+      row('ryanair', 'BDS', 'TRN', '2027-11-12', 'prezzo', 40),
+      row('ryanair', 'BDS', 'TRN', '2027-11-19', 'prezzo', 40),
+    ] },
+    { day: '2027-11-12', rows: [] },
+    { day: '2027-11-19', rows: [] },
+  ];
   const a = buildSummary(days, routes, opts).files.get('BDS-TRN').airlines.ryanair;
-  assert.deepEqual(a.curve, [[52, 30, 30, 30, 1]]); // l'istogramma esistente lo accorpa alla 52
-  assert.deepEqual(a.relativa, []);
+  const weeks = a.relativa.map((r) => r[0]);
+  assert.ok(weeks.includes(0));
+  assert.ok(weeks.includes(52)); // la settimana 52 resta...
+  assert.equal(a.relativa.find((r) => r[0] === 52)[4], 1); // ...solo con A: B (settimana 53) non è accorpato
+  assert.ok(!weeks.includes(53));
+  assert.equal(a.curve.find((r) => r[0] === 52)[4], 2); // l'istogramma esistente accorpa ancora
 });
 
 test('relativeAdvice: con meno di 8 settimane utili → motivo poche-settimane e settimaneUtili', () => {
