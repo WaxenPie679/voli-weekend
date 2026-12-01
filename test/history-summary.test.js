@@ -394,7 +394,7 @@ test('andataRitorno: weekend oltre 52 settimane scartati, nessuna andata solo-ri
     { day: '2028-01-07', rows: [] },
   ];
   const ar = buildSummary(days, {}, homeOpts).files.get('BRI-STN').andataRitorno;
-  assert.ok(ar.relativa.every((r) => r[0] <= 52));
+  assert.deepEqual(ar.relativa, [[0, 0, 0, 0, 1]]); // scartato, non accorpato nella settimana 52
   const back = buildSummary([{ day: '2026-12-04', rows: [tr('ryanair', 'STN', 'BRI', '2026-12-06', 20)] }], {}, homeOpts);
   assert.ok(!('andataRitorno' in back.files.get('STN-BRI')));
 });
