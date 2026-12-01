@@ -114,11 +114,11 @@ test('indiceStorico: milano-bergamo prende il più basso dei due rami', () => {
 test('trattaStorico riduce il file della tratta', () => {
   const f = leggi('summary/BRI-STN.json');
   const t = trattaStorico(f);
-  assert.deepEqual(Object.keys(t), ['o', 'd', 'citta', 'giorni', 'affidabilita', 'ultimoGiorno', 'compagnie']);
+  assert.deepEqual(Object.keys(t), ['o', 'd', 'citta', 'giorni', 'affidabilita', 'ultimoGiorno', 'compagnie', 'andataRitorno']);
   assert.equal(t.o, 'BRI');
   assert.equal(t.giorni, 20);
   const c = t.compagnie.ryanair;
-  assert.deepEqual(Object.keys(c), ['curva', 'rise', 'motivo', 'voli']);
+  assert.deepEqual(Object.keys(c), ['curva', 'rise', 'motivo', 'voli', 'relativa', 'consiglioRelativo']);
   assert.deepEqual(c.curva, f.airlines.ryanair.curve);
   assert.deepEqual(c.voli, f.airlines.ryanair.flights);
   assert.equal(c.motivo, 'pochi-giorni');
@@ -199,4 +199,66 @@ test('voliPremium tiene solo gli aeroporti di partenza noti: LIN resta fuori', (
   assert.ok(voli.length >= 1);
   assert.ok(voli.every(v => v.o !== 'LIN'));
   assert.equal(voli.length, voliPremium({ 'premium.json': premium }, { adesso: ADESSO, voliOrari: [] }).length);
+});
+
+const conRelativa = () => ({
+  ...leggi('summary/BRI-STN.json'),
+  airlines: {
+    ryanair: {
+      ...leggi('summary/BRI-STN.json').airlines.ryanair,
+      relativa: [[0, 0, 0, 0, 6], [1, -0.1, -0.2, 0, 6]],
+      riseRelativa: 3,
+      motivoRelativa: null,
+      settimaneUtili: 9,
+    },
+  },
+  andataRitorno: { relativa: [[0, 0, 0, 0, 4]], rise: null, motivo: 'minimo-ora', settimaneUtili: 2 },
+});
+
+test('trattaStorico: porta relativa e consiglioRelativo', () => {
+  const t = trattaStorico(conRelativa());
+  const c = t.compagnie.ryanair;
+  assert.deepEqual(c.relativa, [[0, 0, 0, 0, 6], [1, -0.1, -0.2, 0, 6]]);
+  assert.deepEqual(c.consiglioRelativo, { rise: 3, motivo: null, settimaneUtili: 9 });
+  assert.deepEqual(t.andataRitorno, { relativa: [[0, 0, 0, 0, 4]], rise: null, motivo: 'minimo-ora', settimaneUtili: 2 });
+});
+
+test('trattaStorico: senza i campi nuovi → relativa [], consiglioRelativo null, andataRitorno null', () => {
+  const t = trattaStorico(leggi('summary/BRI-STN.json'));
+  assert.deepEqual(t.compagnie.ryanair.relativa, []);
+  assert.equal(t.compagnie.ryanair.consiglioRelativo, null);
+  assert.equal(t.andataRitorno, null);
+});
+
+test('trattaStorico: righe relativa malformate saltate', () => {
+  const f = conRelativa();
+  f.airlines.ryanair.relativa = [[0, 0, 0, 0, 6], 'x', null, [1, NaN, 0, 0, 3], [1, 0, 0, 0], [2, 0, 0, 0, 3, 9], [3, '1', 0, 0, 3], [4, 0.1, 0, 0.2, 5]];
+  f.andataRitorno.relativa = [[0, 0, 0, 0, 4], [1, Infinity, 0, 0, 4]];
+  const t = trattaStorico(f);
+  assert.deepEqual(t.compagnie.ryanair.relativa, [[0, 0, 0, 0, 6], [4, 0.1, 0, 0.2, 5]]);
+  assert.deepEqual(t.andataRitorno.relativa, [[0, 0, 0, 0, 4]]);
+});
+
+test('trattaStorico: andataRitorno non oggetto o relativa non lista → mancante', () => {
+  for (const ar of ['x', [], 5]) assert.equal(trattaStorico({ ...conRelativa(), andataRitorno: ar }).andataRitorno, null);
+  const f = conRelativa();
+  f.airlines.ryanair.relativa = 'no';
+  f.airlines.ryanair.settimaneUtili = 'x';
+  const c = trattaStorico(f).compagnie.ryanair;
+  assert.deepEqual(c.relativa, []);
+  assert.equal(c.consiglioRelativo, null);
+});
+
+test("tratteUniche: andataRitorno preso dalla copia che ce l'ha anche se l'altra ha più giorni", () => {
+  const r = riepiloghi();
+  const roma = { ...leggi('summary-roma/FCO-BRI.json'), daysCollected: 7, andataRitorno: { relativa: [[0, 0, 0, 0, 4]], rise: null, motivo: null, settimaneUtili: 1 } };
+  const puglia = { ...leggi('summary-roma/FCO-BRI.json'), daysCollected: 20 };
+  delete puglia.andataRitorno;
+  r.summary.tratte['FCO-BRI'] = puglia;
+  r['summary-roma'].tratte['FCO-BRI'] = roma;
+  r.summary.index.routes.push({ from: 'FCO', to: 'BRI', city: 'Roma', country: 'Italia', airlines: ['ryanair'] });
+  const u = tratteUniche(r).get('FCO-BRI');
+  assert.equal(u.daysCollected, 20);
+  assert.deepEqual(u.andataRitorno, roma.andataRitorno);
+  assert.equal(puglia.andataRitorno, undefined);
 });

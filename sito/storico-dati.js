@@ -65,6 +65,8 @@ export async function scaricaStorico({ cartella } = {}) {
   return { riepiloghi, premium: Object.fromEntries(nomi.map((n, i) => [n, letti[i]])) };
 }
 
+const andataRitornoValida = x => oggetto(x) && Array.isArray(x.relativa);
+
 // Ogni file di tratta una volta sola. La stessa tratta può stare in due branch (FCO-BRI è il ritorno per la
 // Puglia e l'andata per Roma): sono gli stessi voli, vince il file con più giorni raccolti, poi l'ordine dei branch.
 export function tratteUniche(riepiloghi) {
@@ -74,7 +76,10 @@ export function tratteUniche(riepiloghi) {
       // La chiave diventa un nome di file: solo due codici IATA.
       if (!oggetto(f?.airlines) || !/^[A-Z]{3}-[A-Z]{3}$/.test(k)) continue;
       const prima = uniche.get(k);
-      if (!prima || (f.daysCollected ?? 0) > (prima.daysCollected ?? 0)) uniche.set(k, f);
+      const vince = !prima || (f.daysCollected ?? 0) > (prima.daysCollected ?? 0) ? f : prima;
+      const altra = vince === f ? prima : f;
+      // `andataRitorno` esiste solo nel branch dove O è di casa: se la copia tenuta non ce l'ha, si prende dall'altra (senza toccare gli originali).
+      uniche.set(k, !andataRitornoValida(vince.andataRitorno) && andataRitornoValida(altra?.andataRitorno) ? { ...vince, andataRitorno: altra.andataRitorno } : vince);
     }
   }
   return uniche;
@@ -121,7 +126,12 @@ export function indiceStorico(riepiloghi) {
 }
 
 // Il file di una tratta per la pagina /storico/: gli stessi dati del riepilogo, coi nomi del sito.
+const righeValide = r => (Array.isArray(r) ? r.filter(x => Array.isArray(x) && x.length === 5 && x.every(Number.isFinite)) : []);
+const consiglio = (a, rise, motivo) =>
+  oggetto(a) && Number.isFinite(a.settimaneUtili) ? { rise: rise ?? null, motivo: motivo ?? null, settimaneUtili: a.settimaneUtili } : null;
+
 export function trattaStorico(f) {
+  const ar = f.andataRitorno;
   return {
     o: f.from,
     d: f.to,
@@ -130,8 +140,18 @@ export function trattaStorico(f) {
     affidabilita: f.reliability,
     ultimoGiorno: f.lastDay,
     compagnie: Object.fromEntries(
-      compagnieValide(f).map(([cia, a]) => [cia, { curva: a.curve ?? [], rise: a.rise ?? null, motivo: a.motivo ?? null, voli: a.flights ?? [] }]),
+      compagnieValide(f).map(([cia, a]) => [
+        cia,
+        {
+          curva: a.curve ?? [], rise: a.rise ?? null,
+          motivo: a.motivo ?? null,
+          voli: a.flights ?? [],
+          relativa: righeValide(a.relativa),
+          consiglioRelativo: consiglio(a, a.riseRelativa, a.motivoRelativa),
+        },
+      ]),
     ),
+    andataRitorno: oggetto(ar) && Array.isArray(ar.relativa) ? { relativa: righeValide(ar.relativa), ...consiglio(ar, ar.rise, ar.motivo) } : null,
   };
 }
 
