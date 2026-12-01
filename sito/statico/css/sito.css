@@ -1233,3 +1233,95 @@ html.con-aereo { --dopo-aereo: 1.1s; }
 .tabella { border-collapse: collapse; width: 100%; font-size: .9375rem; }
 .tabella th, .tabella td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--linea); }
 .tabella th { font-family: var(--font-titolo); font-weight: 700; }
+
+/* ---------- Profilo Gratis / Premium d'esempio (solo con PROFILO_ESEMPIO; vedi js/profilo.js) ----------
+   data-profilo su <html> lo mette il pezzo d'avvio prima che la pagina si veda; con-profilo dice che c'è JavaScript.
+   se-js: solo con JavaScript. se-premium: solo nel profilo Premium. se-gratis: solo in Gratis (anche senza JavaScript). */
+html:not(.con-profilo) .se-js,
+html:not([data-profilo="premium"]) .se-premium,
+html[data-profilo="premium"] .se-gratis { display: none !important; }
+
+/* L'interruttore: due segmenti come quelli dei filtri, più piccoli, sul limone dell'intestazione. */
+.profilo {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  gap: 2px;
+  margin-inline: auto 0;
+  padding: 3px;
+  border: 1px solid rgb(42 26 20 / .32);
+  border-radius: 999px;
+  background: rgb(251 245 233 / .55);
+}
+.profilo__voce {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--moro);
+  font: inherit;
+  font-weight: 500;
+  font-size: .875rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.profilo__voce:hover { background: rgb(42 26 20 / .08); }
+/* La voce scelta si colora già da data-profilo, prima che profilo.js aggiorni aria-checked. */
+html:not([data-profilo="premium"]) .profilo__voce[data-profilo-scegli="gratis"],
+html[data-profilo="premium"] .profilo__voce[data-profilo-scegli="premium"] { background: var(--moro); color: var(--carta); }
+.profilo__voce[aria-busy="true"] { cursor: progress; opacity: .7; }
+
+/* Sul telefono l'interruttore prende una riga sua sotto logo e menu. */
+@media (max-width: 639px) {
+  .intestazione__riga { flex-wrap: wrap; row-gap: 0; }
+  .profilo { order: 3; margin: 0 auto 8px; }
+}
+
+/* La striscia sotto la testata: dice che Premium è un esempio, oppure che i dati Premium non arrivano. */
+.profilo-striscia { display: none; background: var(--moro); color: var(--carta); font-size: .875rem; line-height: 1.4; }
+html[data-profilo="premium"] .profilo-striscia,
+html[data-profilo-errore] .profilo-striscia { display: block; }
+.profilo-striscia__riga { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-block: 8px; }
+.profilo-striscia p { margin: 0; }
+.profilo-striscia a { color: var(--limone); font-weight: 700; }
+.profilo-striscia__errore:empty { display: none; }
+
+/* La piccola etichetta «Premium» sulle voci che il lucchetto chiudeva. */
+.etichetta-premium {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--fondo-foglia);
+  color: var(--moro);
+  font-family: var(--font-dati);
+  font-size: .6875rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+/* I segmenti del tipo di weekend in Premium: radio vere dentro le etichette (il cerchio non si vede). */
+label.segmento { gap: 6px; color: var(--moro-chiaro); cursor: pointer; }
+label.segmento:hover { color: var(--moro); background: rgb(42 26 20 / .06); }
+.segmento__scelta { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+label.segmento:has(.segmento__scelta:checked) { background: var(--moro); color: var(--carta); }
+label.segmento:has(.segmento__scelta:focus-visible) { outline: 2px solid var(--ruggine); outline-offset: 2px; }
+
+/* Il consiglio sul biglietto, al posto del lucchetto «Compra o aspetta?». */
+.consiglio {
+  align-self: flex-start;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5em;
+  margin: 4px 0 0;
+  font-weight: 500;
+  font-size: .9375rem;
+}
+.consiglio--compra { color: var(--ruggine); font-weight: 700; }
+
+/* «Guarda com'è Premium, con i dati veri»: riquadro Premium, /premium/ e volo solo Premium. */
+.guarda-premium { margin: 0; }
+.guarda-premium a { font-weight: 700; }
+.premium-guarda { margin-top: 20px; }

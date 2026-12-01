@@ -154,7 +154,7 @@ export async function prepara({ cartella, out = join(QUI, 'dist'), adesso = new 
   const voliNotte = profiloEsempio ? voliPremium(storico.premium, { adesso, voliOrari: voli }) : [];
   if (profiloEsempio) for (const [nome, f] of Object.entries(storico.premium)) if (!f) avvisi.push(`File Premium «${nome}» mancante.`);
 
-  const ctx = { voli, bacini: stati, adesso };
+  const ctx = { voli, bacini: stati, adesso, profiloEsempio };
   const pagine = [home(ctx), ...bacini(ctx), premium(ctx), ...servizio(ctx), errore(ctx)];
 
   const fuori = await controllaUscita(resolve(out));

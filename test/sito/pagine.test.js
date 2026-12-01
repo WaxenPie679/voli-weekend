@@ -610,3 +610,91 @@ test('riquadro Premium invariato', () => {
   assert.ok(r.includes('>Passa a Premium</a>'));
   assert.ok(r.includes("3 € al mese o 30 € l'anno. Lo togli quando vuoi."));
 });
+
+// ---------- Profilo Gratis / Premium d'esempio ----------
+
+const STRISCIA_PROFILO = "Stai guardando Premium d'esempio, con i dati veri. Premium non è ancora in vendita.";
+const tutteLePagine = c => [home(c), ...bacini(c), premium(c), ...servizio(c), errore(c)];
+
+test('profilo: con PROFILO_ESEMPIO ogni pagina ha l\'interruttore (radiogroup con due radio), la striscia e profilo.js', () => {
+  for (const p of tutteLePagine({ ...ctx, profiloEsempio: true })) {
+    const gruppo = p.html.match(/<div [^>]*role="radiogroup"[\s\S]*?<\/div>/)?.[0];
+    assert.ok(gruppo, `${p.percorso}: manca l'interruttore`);
+    assert.equal((gruppo.match(/role="radio"/g) ?? []).length, 2, p.percorso);
+    assert.match(gruppo, /aria-checked="true"[^>]*>Gratis</, p.percorso);
+    assert.ok(leggibile(gruppo).includes('Premium · esempio'), p.percorso);
+    const testo = leggibile(p.html);
+    assert.ok(testo.includes(STRISCIA_PROFILO), `${p.percorso}: manca la striscia`);
+    assert.ok(testo.includes('Torna a Gratis'), p.percorso);
+    assert.match(p.html, /<script type="module" src="\/js\/profilo\.js\?v=[0-9a-f]{10}" defer><\/script>/, p.percorso);
+    assert.ok(p.html.includes("localStorage.getItem('dovai-profilo')"), `${p.percorso}: manca l'avvio del profilo`);
+  }
+});
+
+test('profilo: senza PROFILO_ESEMPIO niente interruttore, striscia, profilo.js né «Guarda com\'è Premium»', () => {
+  for (const p of tutteLePagine({ ...ctx, profiloEsempio: false })) {
+    const testo = leggibile(p.html);
+    assert.ok(!p.html.includes('role="radiogroup"'), p.percorso);
+    assert.ok(!testo.includes(STRISCIA_PROFILO), p.percorso);
+    assert.ok(!p.html.includes('src="/js/profilo.js'), p.percorso);
+    assert.ok(!p.html.includes('dovai-profilo'), p.percorso);
+    assert.ok(!testo.includes("Guarda com'è Premium"), p.percorso);
+    assert.ok(!p.html.includes('profilo=premium'), p.percorso);
+  }
+});
+
+test('profilo: in Gratis i lucchetti ci sono ancora; le voci Premium sono nascoste e spente', () => {
+  for (const p of [home({ ...ctx, profiloEsempio: true }), bacino({ ...ctx, profiloEsempio: true }, 'puglia')]) {
+    const html = p.html;
+    assert.ok(html.includes('data-conta="premium-lucchetto"'), p.percorso);
+    assert.ok(leggibile(html).includes('Fino a 12 mesi con Premium'), p.percorso);
+    assert.ok(html.includes('Compra o aspetta?'), p.percorso);
+    // Weekend lungo in versione Premium: c'è, ma solo per il profilo Premium e spento senza JavaScript.
+    const lungo = html.match(/<label class="segmento se-premium"[^>]*>\s*<input [^>]*value="lungo"[^>]*>/)?.[0];
+    assert.ok(lungo, `${p.percorso}: manca Weekend lungo Premium`);
+    assert.match(lungo, /name="tipo"/);
+    assert.match(lungo, / disabled/);
+  }
+  assert.ok(!filtri({ profilo: false }).includes('se-premium'), 'senza profilo i filtri restano quelli di oggi');
+});
+
+test('profilo: «Guarda com\'è Premium, con i dati veri» sul riquadro Premium e su /premium/, contato', () => {
+  const link = /<a [^>]*href="\/\?profilo=premium"[^>]*data-conta="profilo-premium"[^>]*>Guarda com&#39;è Premium, con i dati veri<\/a>/;
+  assert.match(riquadroPremium({ profilo: true }), link);
+  assert.match(premium({ ...ctx, profiloEsempio: true }).html, link);
+  assert.match(home({ ...ctx, profiloEsempio: true }).html, link);
+  assert.ok(!riquadroPremium().includes('profilo=premium'));
+});
+
+test('profilo: la mappa degli import versiona ogni modulo del browser, prima di ogni script module', () => {
+  const html = home({ ...ctx, profiloEsempio: true }).html;
+  const mappa = html.match(/<script type="importmap">([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(mappa, 'manca la mappa degli import');
+  const { imports } = JSON.parse(mappa);
+  for (const f of ['esplora', 'profilo', 'profilo-logica', 'premium-dati', 'biglietto-html', 'logica', 'formati', 'html', 'conta']) {
+    assert.match(imports[`/js/${f}.js`] ?? '', new RegExp(`^/js/${f}\\.js\\?v=[0-9a-f]{10}$`), f);
+  }
+  assert.ok(html.indexOf('type="importmap"') < html.indexOf('<script type="module"'), 'la mappa deve venire prima');
+});
+
+test('biglietto in Premium: la riga del consiglio al posto del lucchetto; i voli della notte dicono «visto stanotte»', () => {
+  // Partenza il 12/12, oggi il 25/11: 2 settimane prima. Di solito sale da 1 settimana prima → si può aspettare.
+  const consigli = { 'BRI-BVA|Ryanair': { rise: 1, giorni: 40 } };
+  const html = biglietto(volo, { adesso, consigli });
+  assert.ok(html.includes('Puoi aspettare: di solito sale da circa 1 settimane prima'));
+  assert.ok(html.includes('<span class="etichetta-premium">Premium</span>'));
+  assert.ok(!html.includes('premium-lucchetto'), 'in Premium niente lucchetto sul biglietto');
+  const senzaDati = biglietto(volo, { adesso, consigli: {} });
+  assert.ok(!senzaDati.includes('premium-lucchetto') && !senzaDati.includes('Compra o aspetta?'), 'senza consiglio niente riga, niente lucchetto');
+  const notte = biglietto({ ...volo, visto: '2026-11-25', fonte: 'notte', tipo: 'lungo' }, { adesso, consigli });
+  assert.ok(notte.includes('visto stanotte'));
+  assert.ok(!notte.includes('visto alle'));
+  assert.ok(biglietto(volo, { adesso }).includes('data-conta="premium-lucchetto"'), 'in Gratis il lucchetto resta');
+});
+
+test('intestazione col profilo: l\'avvio mette data-profilo prima che la pagina si veda, con try/catch', () => {
+  const html = intestazione({ profilo: true });
+  for (const atteso of ["localStorage.getItem('dovai-profilo')", 'dataset.profilo', 'profilo=', 'try{']) assert.ok(html.includes(atteso), atteso);
+  assert.ok(html.indexOf('role="radiogroup"') > html.indexOf('<header'));
+  assert.ok(!intestazione().includes('radiogroup'));
+});

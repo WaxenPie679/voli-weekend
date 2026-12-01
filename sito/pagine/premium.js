@@ -1,6 +1,7 @@
 // «Premium non c'è ancora» (GUIDA §4): finché non esiste lo diciamo subito, niente finti acquisti.
 import { h, grezzo } from '../statico/js/html.js';
-import { EMAIL, KIWI_AFFILIATO } from '../config.js';
+import { EMAIL, KIWI_AFFILIATO, PROFILO_ESEMPIO } from '../config.js';
+import { linkGuardaPremium } from '../parti/riquadri.js';
 import { documento, apertura } from './comune.js';
 
 // Avvisami porta nell'oggetto la scelta fatta, così sappiamo chi voleva il mensile e chi l'annuale.
@@ -18,7 +19,7 @@ function dopoLaScelta(id, nome) {
 </section>`;
 }
 
-export function pagina({ affiliato = KIWI_AFFILIATO } = {}) {
+export function pagina({ affiliato = KIWI_AFFILIATO, profiloEsempio = PROFILO_ESEMPIO } = {}) {
   const corpo = h`${grezzo(apertura({ titolo: 'Quale ti fa più comodo?', sottotitolo: 'Con Premium ti diciamo anche quando comprare. Scegli: adesso non paghi niente.' }))}
 <section class="sezione">
   <div class="contenitore testo">
@@ -27,6 +28,7 @@ export function pagina({ affiliato = KIWI_AFFILIATO } = {}) {
       <p class="premium-piano"><a class="bottone bottone--contorno bottone--grande" href="#annuale" data-conta="premium-annuale">Annuale · 30 € l'anno</a><span class="riquadro__piccolo">Due mesi gratis</span></p>
       <p class="riquadro__piccolo premium-piani__nota">Lo togli quando vuoi.</p>
     </div>
+    ${grezzo(profiloEsempio ? linkGuardaPremium('premium-guarda') : '')}
     ${grezzo(dopoLaScelta('mensile', 'il mensile'))}
     ${grezzo(dopoLaScelta('annuale', "l'annuale"))}
   </div>
@@ -41,6 +43,7 @@ export function pagina({ affiliato = KIWI_AFFILIATO } = {}) {
       indicizza: false,
       corpo,
       affiliato,
+      profilo: profiloEsempio,
     }),
   };
 }

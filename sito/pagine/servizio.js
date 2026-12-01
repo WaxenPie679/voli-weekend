@@ -1,7 +1,7 @@
 // Le pagine di servizio: come funziona, domande, privacy, note legali (SERVIZIO.md e PRIVACY.md).
 // Si dice solo ciò che c'è: la commissione di Kiwi solo col codice affiliato, il resto «in arrivo».
 import { h, grezzo } from '../statico/js/html.js';
-import { EMAIL, KIWI_AFFILIATO } from '../config.js';
+import { EMAIL, KIWI_AFFILIATO, PROFILO_ESEMPIO } from '../config.js';
 import { testoTitolare } from '../titolare.js';
 import { documento, apertura } from './comune.js';
 
@@ -147,7 +147,7 @@ function noteLegali({ affiliato, titolare }) {
   };
 }
 
-export function pagine({ affiliato = KIWI_AFFILIATO, titolare } = {}) {
+export function pagine({ affiliato = KIWI_AFFILIATO, titolare, profiloEsempio = PROFILO_ESEMPIO } = {}) {
   const opzioni = { affiliato, titolare };
   return [comeFunziona(opzioni), domande(opzioni), privacy(opzioni), noteLegali(opzioni)].map(p => ({
     percorso: p.percorso,
@@ -160,6 +160,7 @@ export function pagine({ affiliato = KIWI_AFFILIATO, titolare } = {}) {
       corpo: p.corpo,
       affiliato,
       extra: p.extra ?? '',
+      profilo: profiloEsempio,
     }),
   }));
 }

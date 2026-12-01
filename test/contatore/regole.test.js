@@ -2,10 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EVENTI, PERCORSI, leggiEvento, ambiente, origineAmmessa, giornoRoma } from '../../functions/_lib/regole.js';
 
-test('gli eventi sono i 13 del progetto', () => {
+test('gli eventi sono i 15 del progetto', () => {
   assert.deepEqual([...EVENTI].sort(), [
     'canale', 'compagnia', 'email', 'filtro', 'ingresso', 'kiwi', 'pagina',
     'premium-annuale', 'premium-avvisami', 'premium-lucchetto', 'premium-mensile', 'premium-menu', 'premium-passa',
+    'profilo-gratis', 'profilo-premium',
   ]);
   assert.ok(PERCORSI.includes('/roma/'));
 });

@@ -73,3 +73,12 @@ test('daInviare: il menù Premium non conta se sei già sulla pagina Premium', a
   assert.equal(daInviare('premium-menu', { gia: new Set(), percorso: '/premium/' }), false);
   assert.equal(daInviare('premium-menu', { gia: new Set(), percorso: '/roma/' }), true);
 });
+
+test('daInviare: il cambio di profilo conta una volta per pagina, per ciascun verso', async () => {
+  const { daInviare } = await import('../../sito/statico/js/conta.js');
+  const gia = new Set();
+  assert.equal(daInviare('profilo-premium', { gia, percorso: '/' }), true);
+  assert.equal(daInviare('profilo-premium', { gia, percorso: '/' }), false);
+  assert.equal(daInviare('profilo-gratis', { gia, percorso: '/' }), true);
+  assert.equal(daInviare('profilo-gratis', { gia, percorso: '/' }), false);
+});

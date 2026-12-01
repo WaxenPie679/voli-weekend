@@ -1,7 +1,8 @@
 // Il biglietto di un volo, chiuso e aperto. Stesso HTML nella preparazione (Node) e nel browser.
-// Importa solo formati.js e html.js: niente configurazione, il codice affiliato arriva come argomento.
+// Importa solo moduli puri (formati, html, profilo-logica): niente configurazione, il codice affiliato arriva come argomento.
 import { giornoBreve, ora, permanenza, visto, prezzo, linkKiwi } from './formati.js';
 import { h, grezzo, lucchetto } from './html.js';
+import { consiglio, vistoNotte } from './profilo-logica.js';
 
 // Città di partenza per la tratta (i biglietti dicono la città, non l'aeroporto).
 const CITTA_PARTENZA = {
@@ -43,6 +44,20 @@ function notaKiwi(affiliato) {
 
 function compraOAspetta() {
   return h`<a class="premium-chiuso" href="/premium/" data-conta="premium-lucchetto">Compra o aspetta? ${grezzo(lucchetto('Premium'))}</a>`;
+}
+
+// Nel profilo Premium d'esempio il lucchetto lascia il posto al consiglio per la tratta (profilo-logica.js).
+// Senza dati per nessuna delle due tratte non si scrive niente: mai un consiglio inventato.
+function rigaConsiglio(v, consigli, adesso) {
+  const c = consiglio(v, consigli, adesso);
+  if (!c) return '';
+  return h`<p class="consiglio consiglio--${c.tipo}"><span class="etichetta-premium">Premium</span> ${c.testo}</p>`;
+}
+
+// I voli dei file notturni hanno solo il giorno: «visto stanotte» o «visto il 3 dic», mai un'ora.
+function testoVisto(v, adesso) {
+  if (v.fonte === 'notte') return v.visto ? vistoNotte(v, adesso) : '';
+  return visto(v.visto, adesso);
 }
 
 function tappa(etichetta, [partenza, arrivo], cia) {
@@ -104,12 +119,15 @@ function compagnia(v, classe, testo) {
 
 // volo: { k, o, d, citta, va, ri, cia, p, url, visto, resta }
 // opzioni: adesso (Date), aperto (biglietto già aperto), affiliato (codice Kiwi), altre (altri voli per la stessa città),
-// tabellone (il prezzo a rulli: solo il primo biglietto, al primo disegno nel browser)
-export function biglietto(volo, { adesso, aperto = false, affiliato = '', altre = [], tabellone: rulli = false } = {}) {
+// tabellone (il prezzo a rulli: solo il primo biglietto, al primo disegno nel browser),
+// consigli (solo nel profilo Premium d'esempio: i consigli di premium.json; senza, il lucchetto «Compra o aspetta?»)
+export function biglietto(volo, { adesso, aperto = false, affiliato = '', altre = [], tabellone: rulli = false, consigli } = {}) {
   const v = volo;
-  const vistoTesto = visto(v.visto, adesso ?? new Date());
+  const oggi = adesso ?? new Date();
+  const vistoTesto = testoVisto(v, oggi);
+  const premium = consigli ? rigaConsiglio(v, consigli, oggi) : compraOAspetta();
   const idTitolo = `t-${v.k}`;
-  return h`<article class="biglietto" data-k="${v.k}" aria-labelledby="${idTitolo}">
+  return h`<article class="biglietto" data-k="${v.k}"${grezzo(v.tipo ? h` data-tipo="${v.tipo}"` : '')} aria-labelledby="${idTitolo}">
   <details class="biglietto__dettagli"${grezzo(aperto ? ' open' : '')}>
     <summary class="biglietto__corpo">
       <h3 class="tratta" id="${idTitolo}">${tratta(v)}</h3>
@@ -133,7 +151,7 @@ export function biglietto(volo, { adesso, aperto = false, affiliato = '', altre 
         </div>
         ${grezzo(notaKiwi(affiliato))}
         ${grezzo(perche(v, vistoTesto, affiliato))}
-        ${grezzo(compraOAspetta())}
+        ${grezzo(premium)}
         <div class="matrice__altro">
           ${grezzo(altreDate(v, altre))}
           <a class="ricevilo" href="#te-lo-scriviamo">Ricevilo prima la prossima volta</a>
@@ -148,7 +166,7 @@ export function biglietto(volo, { adesso, aperto = false, affiliato = '', altre 
       ${grezzo(compagnia(v, 'o-su', `o su ${v.cia}`))}
     </div>
     ${grezzo(notaKiwi(affiliato))}
-    ${grezzo(compraOAspetta())}
+    ${grezzo(premium)}
   </div>
 </article>`;
 }

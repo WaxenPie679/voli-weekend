@@ -1,10 +1,17 @@
 // L'esploratore nel browser: legge i filtri dall'indirizzo e dal modulo, ridisegna la lista da /voli.json.
 // Senza JavaScript (o se voli.json non arriva) la pagina resta quella preparata e il modulo va col GET.
+// Nel profilo Premium d'esempio (profilo.js) ai voli si aggiungono quelli di premium.json: weekend lungo e 12 mesi.
 import { biglietto, nessunVolo } from './biglietto-html.js';
-import { leggiFiltri, scriviFiltri, filtra, daPartire, riepilogo, filtriPerVolo, altriFiltriAttivi, BLOCCO, PREZZO_MAX } from './logica.js';
+import { h } from './html.js';
+import { leggiFiltri, scriviFiltri, filtra, daPartire, riepilogo, filtriPerVolo, altriFiltriAttivi, mesiDeiVoli, fondiVoli, BLOCCO, PREZZO_MAX } from './logica.js';
 
 const modulo = document.querySelector('form.filtri');
 const esploratore = document.querySelector('.esploratore');
+const radice = document.documentElement;
+
+const NOMI_MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+const MESI_PREMIUM = 12;
+const GUARDA_PREMIUM = "Guarda com'è Premium, con i dati veri";
 
 const ATTESA_INDIRIZZO = 250;
 // Sotto questa larghezza il volo del giorno non sta nell'apertura (vedi .del-giorno nel CSS).
@@ -24,11 +31,13 @@ function nomina(lista) {
   if (riquadro) riquadro.style.viewTransitionName = 'riquadro-canale';
 }
 
-// Cambia la query dell'indirizzo senza ricaricare, tenendo l'eventuale #ancora.
+// Cambia la query dell'indirizzo senza ricaricare, tenendo l'eventuale #ancora e ?profilo= (lo scrive profilo.js).
 // Alcuni browser limitano o vietano replaceState: allora l'indirizzo resta com'è.
 function scriviIndirizzo(query) {
   try {
-    history.replaceState(history.state, '', location.pathname + query + location.hash);
+    const profilo = new URLSearchParams(location.search).get('profilo');
+    const pezzi = [query.replace(/^\?/, ''), profilo ? `profilo=${encodeURIComponent(profilo)}` : ''].filter(Boolean);
+    history.replaceState(history.state, '', location.pathname + (pezzi.length ? `?${pezzi.join('&')}` : '') + location.hash);
   } catch {
     // L'indirizzo non cambia; la lista è già giusta.
   }
@@ -62,6 +71,7 @@ function leggiPagina() {
 
 function riempiModulo(filtri, testoMeta) {
   const campi = modulo.elements;
+  for (const scelta of modulo.querySelectorAll('input[name="tipo"]')) scelta.checked = scelta.value === (filtri.tipo ?? 'weekend');
   campi.da.value = filtri.da;
   campi.mese.value = filtri.mese;
   campi.max.value = String(filtri.max);
@@ -80,14 +90,29 @@ function bottoneAltri() {
   return bottone;
 }
 
+// Il riquadro al posto del volo quando ?volo= è un volo solo Premium e si è in Gratis.
+// Il link accende il profilo senza ricaricare (profilo.js, data-profilo-scegli); senza, ricarica in Premium.
+function riquadroSoloPremium(volo) {
+  return h`<section class="riquadro riquadro--premium volo-premium" aria-labelledby="titolo-volo-premium">
+  <h2 id="titolo-volo-premium">Questo volo si vede con Premium</h2>
+  <p class="guarda-premium"><a href="?profilo=premium&volo=${volo.k}" data-profilo-scegli="premium" data-conta="profilo-premium">${GUARDA_PREMIUM}</a></p>
+</section>`;
+}
+
+// I dati Premium all'apertura: solo se la pagina si apre già in Premium (profilo.js definisce dovaiPremium).
+const premiumAllApertura = () => (radice.dataset.profilo === 'premium' && window.dovaiPremium ? window.dovaiPremium() : null);
+
 async function avvia() {
-  const dati = await caricaVoli();
+  const [dati, premiumIniziale] = await Promise.all([caricaVoli(), premiumAllApertura()]);
   if (!dati) return;
 
   const p = leggiPagina();
   // Con JavaScript la lista cambia mentre si sceglie: «Mostra i voli» serve solo senza.
   modulo.classList.add('filtri--vivo');
-  const opzioni = { bacino: p.bacino, bacini: dati.bacini, mesi: p.mesi };
+  const conProfilo = radice.classList.contains('con-profilo');
+  let premiumDati = premiumIniziale ?? null;
+  // In Premium solo se i dati Premium sono arrivati: altrimenti la lista resta quella gratis.
+  const inPremium = () => radice.dataset.profilo === 'premium' && Boolean(premiumDati);
   const lista = esploratore.querySelector('.biglietti');
   const altri = bottoneAltri();
   const riga = modulo.querySelector('.filtri__riepilogo');
@@ -95,6 +120,26 @@ async function avvia() {
   const adesso = new Date();
   // voli.json può avere qualche ora: i voli partiti nel frattempo non si mostrano, nemmeno tra le altre date.
   const futuri = daPartire(dati.voli, adesso);
+  // I voli che si possono mostrare: in Premium anche quelli di premium.json (sul doppione vince il gratis).
+  // Si rifà solo quando cambiano profilo o dati: la chiamano ogni disegno e ogni biglietto («Altre date»).
+  let fusi = null;
+  let fusiDi = null;
+  const tutti = () => {
+    if (!inPremium()) return futuri;
+    if (fusiDi !== premiumDati) {
+      fusi = fondiVoli(futuri, daPartire(premiumDati.voli, adesso));
+      fusiDi = premiumDati;
+    }
+    return fusi;
+  };
+  // In Premium i mesi arrivano a 12: quelli dei voli gratis e Premium della pagina, dal primo.
+  const mesiPremium = () => {
+    const suoi = p.bacino ? dati.bacini.find(b => b.slug === p.bacino)?.aeroporti ?? [] : null;
+    const voliPagina = tutti().filter(v => !suoi || suoi.includes(v.o));
+    return [...new Set([...p.mesi, ...mesiDeiVoli(voliPagina)])].sort().slice(0, MESI_PREMIUM);
+  };
+  const opzioni = () => ({ bacino: p.bacino, bacini: dati.bacini, mesi: inPremium() ? mesiPremium() : p.mesi, premium: inPremium() });
+  let soloPremium = null;
   let filtri;
   let voli = [];
   let mostrati = 0;
@@ -104,7 +149,8 @@ async function avvia() {
     adesso,
     tabellone,
     affiliato: p.affiliato,
-    altre: futuri.filter(a => a.k !== v.k && a.o === v.o && a.citta === v.citta),
+    altre: tutti().filter(a => a.k !== v.k && a.o === v.o && a.citta === v.citta && (a.tipo ?? 'weekend') === (v.tipo ?? 'weekend')),
+    consigli: inPremium() ? premiumDati.consigli : undefined,
   });
 
   // Il riquadro canale sta dopo il biglietto `dopo`; se i biglietti sono meno, chiude la lista.
@@ -114,6 +160,7 @@ async function avvia() {
       ? primi.map((v, i) => scheda(v, primoDisegno && i === 0) + (i + 1 === p.dopo ? p.riquadro : ''))
       : [nessunVolo(p.pagina)];
     if (primi.length < p.dopo) pezzi.push(p.riquadro);
+    if (soloPremium && !inPremium()) pezzi.unshift(riquadroSoloPremium(soloPremium));
     lista.innerHTML = pezzi.join('');
     altri.parentElement.hidden = voli.length <= mostrati;
     riga.textContent = riepilogo(voli.length, filtri, p.nomi);
@@ -128,7 +175,7 @@ async function avvia() {
 
   function applica(nuovi) {
     filtri = nuovi;
-    voli = filtra(dati.voli, filtri, dati.bacini, adesso);
+    voli = filtra(tutti(), filtri, dati.bacini, adesso);
     mostrati = BLOCCO;
     disegna();
   }
@@ -164,7 +211,7 @@ async function avvia() {
   function apriVolo(cercato) {
     const escluso = !voli.includes(cercato);
     if (escluso) {
-      applica(filtriPerVolo(filtri, cercato, opzioni));
+      applica(filtriPerVolo(filtri, cercato, opzioni()));
       if (!filtri.a) testoMeta = '';
     }
     if (escluso) {
@@ -181,13 +228,47 @@ async function avvia() {
     return articolo ?? null;
   }
 
+  // Le voci Premium del modulo: tipo di weekend acceso e mesi fino a 12 in Premium; in Gratis come oggi.
+  const sceltaMese = modulo.elements.mese;
+  const primaVoceMese = sceltaMese.options[0];
+  const testoTreMesi = primaVoceMese.textContent;
+  function aggiornaModulo() {
+    const premium = inPremium();
+    for (const scelta of modulo.querySelectorAll('input[name="tipo"]')) scelta.disabled = !premium;
+    for (const o of [...sceltaMese.options]) if (o.dataset.premium !== undefined) o.remove();
+    primaVoceMese.textContent = premium ? 'I prossimi 12 mesi' : testoTreMesi;
+    if (!premium) return;
+    const presenti = new Set([...sceltaMese.options].map(o => o.value));
+    for (const mese of mesiPremium()) {
+      if (presenti.has(mese)) continue;
+      const voce = new Option(NOMI_MESI[Number(mese.slice(5, 7)) - 1], mese);
+      voce.dataset.premium = '';
+      sceltaMese.add(voce);
+    }
+    // Le voci restano in ordine di mese anche quando quelle Premium si aggiungono in fondo.
+    const ordinate = [...sceltaMese.options].slice(1).sort((x, y) => x.value.localeCompare(y.value));
+    sceltaMese.append(...ordinate);
+  }
+
   // Prima apertura: filtri dall'indirizzo. ?volo= apre sempre quel biglietto se il volo esiste.
   const params = new URLSearchParams(location.search);
-  applica(leggiFiltri(params, opzioni));
+  aggiornaModulo();
+  applica(leggiFiltri(params, opzioni()));
   testoMeta = (params.get('a') ?? '').trim();
-  const cercato = futuri.find(v => v.k === params.get('volo'));
+  const chiave = params.get('volo');
+  const cercato = tutti().find(v => v.k === chiave);
   if (cercato) apriVolo(cercato)?.scrollIntoView({ block: 'start' });
   else riempiModulo(filtri, testoMeta);
+  // Un volo che in Gratis non c'è può essere solo Premium: solo allora (e col profilo d'esempio) si guarda premium.json.
+  if (!cercato && chiave && conProfilo && !inPremium() && window.dovaiPremium) {
+    window.dovaiPremium().then(premium => {
+      const trovato = premium && daPartire(premium.voli, adesso).find(v => v.k === chiave);
+      if (!trovato || inPremium()) return;
+      soloPremium = trovato;
+      disegna();
+      lista.querySelector('.volo-premium')?.scrollIntoView({ block: 'start' });
+    });
+  }
 
   // Le mete suggerite nel campo «Dove vuoi andare».
   const mete = modulo.querySelector('#f-a-mete');
@@ -203,15 +284,38 @@ async function avvia() {
     scriviIndirizzo(query ? `?${query}` : '');
   };
   modulo.addEventListener('input', () => {
-    applicaMuovendo(leggiFiltri(new URLSearchParams(new FormData(modulo)), opzioni));
+    applicaMuovendo(leggiFiltri(new URLSearchParams(new FormData(modulo)), opzioni()));
     clearTimeout(attesa);
     attesa = setTimeout(indirizzoDeiFiltri, ATTESA_INDIRIZZO);
   });
   modulo.addEventListener('submit', evento => {
     evento.preventDefault();
-    applicaMuovendo(leggiFiltri(new URLSearchParams(new FormData(modulo)), opzioni));
+    applicaMuovendo(leggiFiltri(new URLSearchParams(new FormData(modulo)), opzioni()));
     clearTimeout(attesa);
     indirizzoDeiFiltri();
+  });
+
+  // Cambio di profilo (profilo.js): la lista si rifà coi filtri del modulo, dentro la sua View Transition.
+  // Tornando a Gratis le voci Premium spariscono e i loro valori tornano quelli di oggi (Weekend, 3 mesi).
+  document.addEventListener('dovai:profilo', ev => {
+    const lavoro = (async () => {
+      if (ev.detail?.profilo === 'premium' && !premiumDati) premiumDati = (await window.dovaiPremium?.()) ?? null;
+      aggiornaModulo();
+      applica(leggiFiltri(new URLSearchParams(new FormData(modulo)), opzioni()));
+      riempiModulo(filtri, testoMeta);
+      indirizzoDeiFiltri();
+      // Il volo solo Premium cercato all'apertura: ora c'è, e si apre.
+      if (soloPremium && inPremium()) {
+        const volo = tutti().find(v => v.k === soloPremium.k);
+        soloPremium = null;
+        if (volo) {
+          const articolo = apriVolo(volo);
+          articolo?.scrollIntoView({ block: 'start' });
+          articolo?.querySelector('summary')?.focus({ preventScroll: true });
+        }
+      }
+    })();
+    ev.detail?.attese?.push(lavoro);
   });
 
   altri.addEventListener('click', () => {

@@ -1,0 +1,195 @@
+// Prova nel browser del profilo Gratis / Premium d'esempio (Chromium e WebKit, cioè anche Safari/iPhone).
+// Prepara il sito in una cartella temporanea coi dati veri (o con --data <cartella>, come sito/build.js),
+// lo serve in locale (scripts/serve.js, porta 5195: mai 5180) e controlla:
+// 1. /?profilo=premium: «Weekend lungo» è un segmento attivo e porta biglietti di tipo lungo;
+// 2. tornando a Gratis i lucchetti ci sono di nuovo, e il cambio si conta (all'apertura no);
+// 3. con localStorage che lancia un'eccezione l'interruttore funziona, senza errori in console;
+// 4. premium.json che risponde 500: striscia d'errore e lista Gratis;
+// 5. ?volo= di un volo solo Premium in Gratis: il riquadro «Questo volo si vede con Premium», che lo apre;
+// 6. senza JavaScript: niente interruttore, lucchetti come oggi.
+// Uso: node scripts/prova-profilo.mjs [--data <cartella>]. Esce con 1 se qualcosa non va.
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { chromium, webkit } from 'playwright';
+import { prepara } from '../sito/build.js';
+import { createServer } from './serve.js';
+import { chiaveVolo } from '../sito/statico/js/formati.js';
+
+const PORTA = 5195;
+const BASE = `http://127.0.0.1:${PORTA}`;
+const argomenti = process.argv.slice(2);
+const cartella = argomenti.includes('--data') ? argomenti[argomenti.indexOf('--data') + 1] : undefined;
+
+const out = join(mkdtempSync(join(tmpdir(), 'dovai-prova-profilo-')), 'dist');
+const preparato = await prepara({ cartella, out, profiloEsempio: true });
+console.log(`Sito preparato in ${out}: ${preparato.voli} voli.`);
+
+// Un volo solo Premium (non in voli.json), un weekend lungo che parte tra almeno una settimana.
+const gratis = new Set(JSON.parse(readFileSync(join(out, 'voli.json'), 'utf8')).voli.map(v => v.k));
+const traUnaSettimana = new Date(Date.now() + 7 * 86400e3).toISOString().slice(0, 10);
+const soloPremium = JSON.parse(readFileSync(join(out, 'premium.json'), 'utf8')).voli
+  .map(v => ({ ...v, k: chiaveVolo(v) }))
+  .find(v => v.tipo === 'lungo' && v.va[0] > traUnaSettimana && !gratis.has(v.k));
+
+const server = createServer({ root: out, port: PORTA });
+await new Promise(ok => server.listen(PORTA, '127.0.0.1', ok));
+
+const fallimenti = [];
+function controlla(condizione, cosa) {
+  console.log(`  ${condizione ? 'ok ' : 'NO '} ${cosa}`);
+  if (!condizione) fallimenti.push(cosa);
+}
+
+// Una pagina nuova che raccoglie gli errori e i conteggi mandati a /api/conta (qui risponde sempre 204).
+async function apri(browser, { opzioni = {}, prepara: primaDi } = {}) {
+  const contesto = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...opzioni });
+  const errori = [];
+  const conteggi = [];
+  await contesto.route('**/api/conta', async route => {
+    try {
+      conteggi.push(JSON.parse(route.request().postData() ?? '{}').e);
+    } catch {
+      // Un corpo strano non è un errore della pagina.
+    }
+    await route.fulfill({ status: 204 });
+  });
+  if (primaDi) await primaDi(contesto);
+  const pagina = await contesto.newPage();
+  pagina.on('pageerror', e => errori.push(`pageerror: ${e.message}`));
+  pagina.on('console', m => { if (m.type() === 'error') errori.push(`console: ${m.text()}`); });
+  return { contesto, pagina, errori, conteggi };
+}
+
+const profilo = p => p.evaluate(() => document.documentElement.dataset.profilo);
+const visibili = (p, sel) => p.locator(sel).filter({ visible: true }).count();
+// I conteggi vanno con sendBeacon: si aspetta un attimo che arrivino.
+const aspettaConteggi = p => p.waitForTimeout(400);
+
+async function prova(tipo) {
+  console.log(`\n${tipo.name()}`);
+  const browser = await tipo.launch();
+  try {
+    // 1 · Premium dall'indirizzo: Weekend lungo attivo, biglietti lunghi.
+    {
+      const { contesto, pagina, errori, conteggi } = await apri(browser);
+      await pagina.goto(`${BASE}/?profilo=premium`);
+      await pagina.waitForSelector('input[name="tipo"][value="lungo"]:not([disabled])', { timeout: 15000 });
+      controlla(await profilo(pagina) === 'premium', 'aperta in Premium');
+      controlla(await pagina.getByText("Stai guardando Premium d'esempio, con i dati veri. Premium non è ancora in vendita.").isVisible(), 'striscia Premium visibile');
+      controlla(await visibili(pagina, 'a[data-conta="premium-lucchetto"]') === 0, 'in Premium nessun lucchetto visibile');
+      controlla(await pagina.locator('[role="radio"][data-profilo-scegli="premium"]').getAttribute('aria-checked') === 'true', 'interruttore su Premium');
+      await pagina.locator('label.segmento', { hasText: 'Weekend lungo' }).click();
+      await pagina.waitForSelector('article[data-tipo="lungo"]', { timeout: 5000 }).catch(() => {});
+      const lunghi = await pagina.locator('.biglietti article[data-tipo="lungo"]').count();
+      const tutti = await pagina.locator('.biglietti article[data-k]').count();
+      controlla(lunghi > 0 && lunghi === tutti, `«Weekend lungo» mostra solo weekend lunghi (${lunghi} su ${tutti})`);
+      controlla((await pagina.locator('.filtri__riepilogo').textContent()).includes('Weekend lungo'), 'il riepilogo dice Weekend lungo');
+      // L'indirizzo si aggiorna quando ci si ferma un attimo (esplora.js, 250 ms).
+      await pagina.waitForURL(/tipo=lungo/, { timeout: 3000 }).catch(() => {});
+      controlla(pagina.url().includes('tipo=lungo') && pagina.url().includes('profilo=premium'), `indirizzo con tipo=lungo e profilo=premium (${pagina.url()})`);
+      const mesi = await pagina.locator('#f-mese option').count();
+      controlla(mesi > 4 && mesi <= 13, `mesi fino a 12 (${mesi - 1} mesi)`);
+      controlla(await pagina.locator('.biglietti .biglietto__visto', { hasText: /visto (stanotte|il )/ }).count() > 0, 'i voli notturni dicono «visto stanotte» o «visto il …»');
+
+      // 2 · Di nuovo Gratis: lucchetti, niente weekend lunghi, il cambio si conta una volta; l'apertura no.
+      await aspettaConteggi(pagina);
+      controlla(!conteggi.includes('profilo-premium'), 'aprire in Premium dall\'indirizzo non si conta');
+      await pagina.locator('[role="radio"][data-profilo-scegli="gratis"]').click();
+      await pagina.waitForFunction(() => document.documentElement.dataset.profilo === 'gratis');
+      await pagina.waitForTimeout(500);
+      controlla(await visibili(pagina, 'a[data-conta="premium-lucchetto"]') > 0, 'in Gratis i lucchetti ci sono');
+      controlla(await pagina.locator('.biglietti article[data-tipo="lungo"]').count() === 0, 'in Gratis niente weekend lunghi');
+      controlla(await pagina.locator('input[name="tipo"]:not([disabled])').count() === 0, 'in Gratis le voci Premium sono spente');
+      controlla(!pagina.url().includes('profilo='), `in Gratis l'indirizzo non ha profilo (${pagina.url()})`);
+      controlla(await pagina.locator('.biglietti article[data-k]').count() > 0, 'in Gratis la lista ha biglietti');
+      await pagina.locator('[role="radio"][data-profilo-scegli="premium"]').click();
+      await pagina.waitForFunction(() => document.documentElement.dataset.profilo === 'premium');
+      await pagina.locator('[role="radio"][data-profilo-scegli="gratis"]').press('ArrowRight');
+      await pagina.waitForFunction(() => document.documentElement.dataset.profilo === 'premium');
+      await aspettaConteggi(pagina);
+      controlla(conteggi.filter(e => e === 'profilo-gratis').length === 1 && conteggi.filter(e => e === 'profilo-premium').length === 1,
+        `cambi contati una volta per pagina (${conteggi.filter(e => e.startsWith('profilo')).join(', ')})`);
+      controlla(await pagina.evaluate(() => localStorage.getItem('dovai-profilo')) === 'premium', 'la scelta è salvata');
+      controlla(errori.length === 0, `nessun errore in console ${errori.join(' | ')}`);
+      await contesto.close();
+    }
+
+    // 3 · localStorage che lancia un'eccezione (Safari privato, dati bloccati).
+    {
+      const { contesto, pagina, errori } = await apri(browser, {
+        prepara: c => c.addInitScript(() => {
+          Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('bloccato', 'SecurityError'); } });
+        }),
+      });
+      await pagina.goto(`${BASE}/`);
+      await pagina.waitForSelector('.filtri--vivo');
+      controlla(await profilo(pagina) === 'gratis', 'senza memoria si apre in Gratis');
+      await pagina.locator('[role="radio"][data-profilo-scegli="premium"]').click();
+      await pagina.waitForSelector('input[name="tipo"][value="lungo"]:not([disabled])', { timeout: 15000 });
+      controlla(await profilo(pagina) === 'premium', 'l\'interruttore passa a Premium anche senza localStorage');
+      await pagina.locator('.profilo-striscia a', { hasText: 'Torna a Gratis' }).click();
+      await pagina.waitForFunction(() => document.documentElement.dataset.profilo === 'gratis');
+      controlla(await pagina.evaluate(() => document.activeElement?.dataset?.profiloScegli) === 'gratis', '«Torna a Gratis» lascia il fuoco sulla voce Gratis');
+      controlla(errori.length === 0, `nessun errore in console senza localStorage ${errori.join(' | ')}`);
+      await contesto.close();
+    }
+
+    // 4 · premium.json che non arriva: si resta in Gratis e la striscia lo dice.
+    {
+      const { contesto, pagina, errori } = await apri(browser, { prepara: c => c.route('**/premium.json', r => r.fulfill({ status: 500, body: 'no' })) });
+      await pagina.goto(`${BASE}/puglia/?profilo=premium`);
+      await pagina.waitForSelector('.profilo-striscia__errore:not(:empty)', { timeout: 15000 });
+      controlla(await pagina.getByText('I dati Premium adesso non si caricano.').isVisible(), 'striscia d\'errore visibile');
+      controlla(await profilo(pagina) === 'gratis', 'il profilo torna Gratis');
+      await pagina.waitForSelector('.filtri--vivo');
+      controlla(await pagina.locator('.biglietti article[data-k]').count() > 0, 'la lista Gratis c\'è');
+      controlla(await visibili(pagina, 'a[data-conta="premium-lucchetto"]') > 0, 'i lucchetti ci sono');
+      controlla(await pagina.locator('[role="radio"][data-profilo-scegli="gratis"]').getAttribute('aria-checked') === 'true', 'interruttore su Gratis');
+      const altri = errori.filter(e => !/500|Internal Server Error|Failed to load resource/i.test(e));
+      controlla(altri.length === 0, `nessun altro errore ${altri.join(' | ')}`);
+      await contesto.close();
+    }
+
+    // 5 · ?volo= di un volo solo Premium aperto in Gratis.
+    if (soloPremium) {
+      const { contesto, pagina, errori } = await apri(browser);
+      await pagina.goto(`${BASE}/?volo=${encodeURIComponent(soloPremium.k)}`);
+      await pagina.waitForSelector('.volo-premium', { timeout: 15000 });
+      controlla(await pagina.getByText('Questo volo si vede con Premium').isVisible(), 'riquadro «Questo volo si vede con Premium»');
+      await pagina.locator('.volo-premium a').click();
+      await pagina.waitForSelector(`article[data-k="${soloPremium.k}"] details[open]`, { timeout: 15000 }).catch(() => {});
+      controlla(await pagina.locator(`article[data-k="${soloPremium.k}"] details[open]`).count() === 1, 'col link il volo si apre in Premium');
+      controlla(await pagina.locator('.volo-premium').count() === 0, 'il riquadro sparisce');
+      controlla(errori.length === 0, `nessun errore in console ${errori.join(' | ')}`);
+      await contesto.close();
+    } else {
+      controlla(false, 'trovato un volo solo Premium per provare ?volo=');
+    }
+
+    // 6 · Senza JavaScript il sito è quello Gratis di oggi.
+    {
+      const { contesto, pagina } = await apri(browser, { opzioni: { javaScriptEnabled: false } });
+      await pagina.goto(`${BASE}/?profilo=premium`);
+      controlla(await visibili(pagina, '[role="radiogroup"]') === 0, 'senza JavaScript l\'interruttore non si vede');
+      controlla(await visibili(pagina, 'a[data-conta="premium-lucchetto"]') > 0, 'senza JavaScript i lucchetti ci sono');
+      controlla(await visibili(pagina, '.profilo-striscia') === 0, 'senza JavaScript niente striscia');
+      await contesto.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  for (const tipo of [chromium, webkit]) await prova(tipo);
+} finally {
+  server.close();
+  rmSync(join(out, '..'), { recursive: true, force: true });
+}
+
+if (fallimenti.length) {
+  console.error(`\n${fallimenti.length} controlli non passati:\n- ${fallimenti.join('\n- ')}`);
+  process.exit(1);
+}
+console.log('\nTutto ok.');

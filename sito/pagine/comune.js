@@ -5,20 +5,23 @@ import { normalizza } from '../statico/js/formati.js';
 import { testa } from '../parti/testa.js';
 import { intestazione } from '../parti/intestazione.js';
 import { piede } from '../parti/piede.js';
-import { PREZZO_INIZIALE, BLOCCO } from '../config.js';
+import { PREZZO_INIZIALE, BLOCCO, PROFILO_ESEMPIO } from '../config.js';
 import { versione } from '../parti/versione.js';
 
 // Il documento HTML intero: testa, intestazione, corpo, piede.
 // Con `aereo` (home e bacini) l'aereo dell'apertura atterra nel logo: vedi intestazione.js e aereo.js.
-export function documento({ titolo, descrizione, percorso, indicizza, corpo, affiliato = '', extra = '', aereo = false }) {
+// Con `profilo` (PROFILO_ESEMPIO) l'interruttore Gratis / Premium d'esempio, la sua striscia e profilo.js,
+// che va prima degli altri script (esplora.js usa window.dovaiPremium).
+export function documento({ titolo, descrizione, percorso, indicizza, corpo, affiliato = '', extra = '', aereo = false, profilo = PROFILO_ESEMPIO }) {
   return '<!doctype html>\n' + h`<html lang="it">
 ${grezzo(testa({ titolo, descrizione, percorso, indicizza }))}
 <body>
-${grezzo(intestazione({ percorso, aereo }))}
+${grezzo(intestazione({ percorso, aereo, profilo }))}
 <main id="contenuto">
 ${grezzo(corpo)}
 </main>
 ${grezzo(piede({ affiliato }))}
+${grezzo(profilo ? SCRIPT_PROFILO : '')}
 ${grezzo(extra)}
 ${grezzo(SCRIPT_CONTA)}
 </body>
@@ -52,6 +55,9 @@ export { riepilogo };
 export const SCRIPT_ESPLORA = `<script type="module" src="/js/esplora.js?v=${versione('js/esplora.js')}" defer></script>`;
 // Il contatore senza cookie: lo caricano tutte le pagine (vedi js/conta.js e functions/api/conta.js).
 export const SCRIPT_CONTA = `<script type="module" src="/js/conta.js?v=${versione('js/conta.js')}" defer></script>`;
+// L'interruttore del profilo Gratis / Premium d'esempio (solo con PROFILO_ESEMPIO). I moduli che importa
+// prendono la versione dalla mappa degli import (parti/versione.js, mappaImport).
+export const SCRIPT_PROFILO = `<script type="module" src="/js/profilo.js?v=${versione('js/profilo.js')}" defer></script>`;
 // L'aereo che atterra nel logo all'apertura (solo dove c'è anche il volo del giorno).
 export const SCRIPT_AEREO = `<script type="module" src="/js/aereo.js?v=${versione('js/aereo.js')}"></script>`;
 
