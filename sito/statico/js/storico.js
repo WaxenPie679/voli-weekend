@@ -80,13 +80,26 @@ function graficoVolo(punti, etichetta, larghezza) {
   return { html, punti: toccabili, iniziale: toccabili[0] ?? null };
 }
 
-// Il riquadro sotto il Tracker: il giorno sotto il cursore, il prezzo di quel giorno e la differenza col primo giorno.
+// Il pop-up del Tracker, accanto al cursore: il giorno, il prezzo di quel giorno e la differenza col primo giorno visto.
 function testoGiornoVolo(p, primo) {
   const diff = Math.round(p.prezzo) - Math.round(primo);
-  const confronto = diff === 0
-    ? 'Uguale al primo giorno che lo abbiamo visto.'
-    : `${diff > 0 ? '+' : '−'}${Math.abs(diff)} € rispetto al primo giorno che lo abbiamo visto (${euro(primo)}).`;
-  return h`<p class="storico-settimana__titolo">${giornoBreve(p.giorno)}</p><p class="storico-giorno__prezzo">${euro(p.prezzo)}</p><p class="storico-settimana__piccolo">${confronto}</p>`;
+  const confronto = diff === 0 ? 'come il primo giorno' : `${diff > 0 ? '+' : '−'}${Math.abs(diff)} € dal primo giorno`;
+  return h`<span class="tracker-pop__giorno">${giornoBreve(p.giorno)}</span><span class="tracker-pop__prezzo">${euro(p.prezzo)}</span><span class="tracker-pop__diff">${confronto}</span>`;
+}
+
+// Mette il pop-up accanto al pallino del cursore: a destra, o a sinistra se a destra non c'è posto;
+// in verticale centrato sul pallino, sempre dentro il grafico. Le coordinate del disegno diventano pixel della pagina.
+function posizionaPop(pop, svg, p) {
+  const scala = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+  const x = p.x * scala;
+  const y = p.y * scala;
+  const largo = pop.offsetWidth;
+  const alto = pop.offsetHeight;
+  const spazio = svg.clientWidth;
+  const DISTANZA = 14;
+  const sinistra = x + DISTANZA + largo <= spazio ? x + DISTANZA : Math.max(0, x - DISTANZA - largo);
+  const sopra = Math.min(Math.max(4, y - alto / 2), svg.clientHeight - alto - 4);
+  pop.style.transform = `translate(${Math.round(sinistra)}px, ${Math.round(sopra)}px)`;
 }
 
 // ---------- La pagina ----------
@@ -342,9 +355,13 @@ async function avvia() {
     const etichetta = `${tratta}, volo ${nomeCia(cia)} del ${giornoBreve(data)}, sola andata: seguito da ${plurale(n, 'giorno', 'giorni')}, ` +
       `primo prezzo ${euro(prezzi[0])}, ${oggi == null ? 'oggi non in vendita' : `oggi ${euro(oggi)}`}, il più basso ${euro(Math.min(...prezzi))}.`;
     const g = graficoVolo(punti, etichetta, volo.clientWidth);
-    volo.innerHTML = g.html + '<div class="storico-settimana storico-giorno" data-volo-giorno aria-live="polite"></div>';
-    const riquadro = volo.querySelector('[data-volo-giorno]');
-    rendiToccabile(volo.querySelector('svg'), g.punti, p => { riquadro.innerHTML = testoGiornoVolo(p, prezzi[0]); }, g.iniziale);
+    volo.innerHTML = h`<div class="tracker">${grezzo(g.html)}<div class="tracker-pop" data-volo-giorno aria-live="polite"></div></div>`;
+    const pop = volo.querySelector('[data-volo-giorno]');
+    const svg = volo.querySelector('svg');
+    rendiToccabile(svg, g.punti, p => {
+      pop.innerHTML = testoGiornoVolo(p, prezzi[0]);
+      posizionaPop(pop, svg, p);
+    }, g.iniziale);
     notaVolo.textContent = 'Prezzo della sola andata. Tocca o trascina sul grafico per vedere ogni giorno.';
   }
 
