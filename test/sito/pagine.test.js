@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { h, grezzo } from '../../sito/statico/js/html.js';
 import { biglietto } from '../../sito/parti/biglietto.js';
 import { testa } from '../../sito/parti/testa.js';
@@ -681,7 +682,7 @@ test('biglietto in Premium: la riga del consiglio al posto del lucchetto; i voli
   // Partenza il 12/12, oggi il 25/11: 2 settimane prima. Di solito sale da 1 settimana prima → si può aspettare.
   const consigli = { 'BRI-BVA|Ryanair': { rise: 1, giorni: 40 } };
   const html = biglietto(volo, { adesso, consigli });
-  assert.ok(html.includes('Puoi aspettare: di solito sale da circa 1 settimane prima'));
+  assert.ok(html.includes('Puoi aspettare: di solito sale da circa 1 settimana prima'));
   assert.ok(html.includes('<span class="etichetta-premium">Premium</span>'));
   assert.ok(!html.includes('premium-lucchetto'), 'in Premium niente lucchetto sul biglietto');
   const senzaDati = biglietto(volo, { adesso, consigli: {} });
@@ -697,4 +698,27 @@ test('intestazione col profilo: l\'avvio mette data-profilo prima che la pagina 
   for (const atteso of ["localStorage.getItem('dovai-profilo')", 'dataset.profilo', 'profilo=', 'try{']) assert.ok(html.includes(atteso), atteso);
   assert.ok(html.indexOf('role="radiogroup"') > html.indexOf('<header'));
   assert.ok(!intestazione().includes('radiogroup'));
+});
+
+test('profilo: in Premium il CSS nasconde i lucchetti dei biglietti e Weekend lungo spento, mentre i dati arrivano', () => {
+  const css = readFileSync(new URL('../../sito/statico/css/sito.css', import.meta.url), 'utf8');
+  assert.match(css, /html\[data-profilo="premium"\] \.premium-chiuso[^{]*\{[^}]*display: none/);
+  assert.match(css, /html\[data-profilo="premium"\] label\.segmento:has\(\.segmento__scelta\[value="lungo"\]:disabled\)[^{]*\{[^}]*visibility: hidden/);
+});
+
+test('profilo: il link del riquadro Premium cambia profilo sul posto; quello di /premium/ porta alla home', () => {
+  assert.match(riquadroPremium({ profilo: true }), /<a href="\/\?profilo=premium" data-profilo-scegli="premium" data-conta="profilo-premium">/);
+  const pag = premium({ ...ctx, profiloEsempio: true }).html;
+  assert.ok(pag.includes('href="/?profilo=premium"') && !pag.includes('data-profilo-scegli="premium" data-conta'));
+});
+
+test('profilo: la spiegazione del tipo ha anche quella del weekend lungo, come in «Come funziona»', () => {
+  assert.match(filtri({ profilo: true }), /id="f-tipo-spiega" data-lungo="Parti da giovedì, torni entro lunedì.">Parti venerdì dopo le 18:00 o sabato, torni domenica. Niente ferie.</);
+  assert.ok(!filtri().includes('data-lungo'));
+});
+
+test('profilo: le pagine con dati Premium lo dicono (esploratore), le altre no', () => {
+  const c = { ...ctx, profiloEsempio: true };
+  assert.ok(home(c).html.includes('class="esploratore"'));
+  for (const p of [premium(c), ...servizio(c), errore(c)]) assert.ok(!p.html.includes('class="esploratore"') && !p.html.includes('data-usa-premium'), p.percorso);
 });

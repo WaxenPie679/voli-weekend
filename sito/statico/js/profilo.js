@@ -54,6 +54,10 @@ window.dovaiPremium = () => {
   return promessa;
 };
 
+// Le pagine che usano i dati Premium: l'esploratore (home e bacini) e chi lo dice con data-usa-premium (storico).
+// Sulle altre il profilo vale dallo stato e basta: premium.json non si scarica e non c'è l'errore.
+const servonoDati = () => Boolean(document.querySelector('.esploratore, [data-usa-premium]'));
+
 const voci = [...document.querySelectorAll('.profilo [role="radio"]')];
 const errore = document.querySelector('.profilo-striscia__errore');
 
@@ -104,7 +108,7 @@ let turno = 0;
 async function cambia(profilo) {
   const mio = ++turno;
   document.dispatchEvent(new CustomEvent('dovai:conta', { detail: { nome: `profilo-${profilo}` } }));
-  if (profilo === 'premium') {
+  if (profilo === 'premium' && servonoDati()) {
     const premium = voci.find(v => v.dataset.profiloScegli === 'premium');
     premium?.setAttribute('aria-busy', 'true');
     const dati = await window.dovaiPremium();
@@ -131,8 +135,8 @@ function avvia() {
   if (daIndirizzo) salva(daIndirizzo);
   const iniziale = leggiProfilo(location.search, salvato());
   mostra(iniziale);
-  // Aperta già in Premium: se i dati non arrivano si torna a Gratis e la striscia lo dice. Non si conta.
-  if (iniziale === 'premium') {
+  // Aperta già in Premium, su una pagina che usa i dati: se non arrivano si torna a Gratis e la striscia lo dice. Non si conta.
+  if (iniziale === 'premium' && servonoDati()) {
     window.dovaiPremium().then(dati => {
       if (dati || turno > 0) return;
       mostra('gratis');

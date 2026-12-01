@@ -1307,6 +1307,10 @@ label.segmento:hover { color: var(--moro); background: rgb(42 26 20 / .06); }
 .segmento__scelta { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
 label.segmento:has(.segmento__scelta:checked) { background: var(--moro); color: var(--carta); }
 label.segmento:has(.segmento__scelta:focus-visible) { outline: 2px solid var(--ruggine); outline-offset: 2px; }
+/* Mentre i dati Premium arrivano (le radio sono ancora spente) «Weekend lungo» non si vede, ma tiene il posto;
+   e i lucchetti dei biglietti preparati non compaiono. Se i dati non arrivano il profilo torna Gratis e tornano loro. */
+html[data-profilo="premium"] label.segmento:has(.segmento__scelta[value="lungo"]:disabled) { visibility: hidden; }
+html[data-profilo="premium"] .premium-chiuso { display: none; }
 
 /* Il consiglio sul biglietto, al posto del lucchetto «Compra o aspetta?». */
 .consiglio {

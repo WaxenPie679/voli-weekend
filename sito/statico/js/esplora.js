@@ -117,6 +117,9 @@ async function avvia() {
   const altri = bottoneAltri();
   const riga = modulo.querySelector('.filtri__riepilogo');
   const valoreMax = modulo.querySelector('#f-max-valore');
+  // La spiegazione sotto «Tipo di weekend» segue il tipo scelto (data-lungo c'è solo col profilo d'esempio).
+  const spiegaTipo = modulo.querySelector('#f-tipo-spiega');
+  const spiegaWeekend = spiegaTipo?.textContent ?? '';
   const adesso = new Date();
   // voli.json può avere qualche ora: i voli partiti nel frattempo non si mostrano, nemmeno tra le altre date.
   const futuri = daPartire(dati.voli, adesso);
@@ -171,6 +174,7 @@ async function avvia() {
       lista.querySelector('article .bollino')?.classList.add('bollino--gira');
     }
     primoDisegno = false;
+    if (spiegaTipo) spiegaTipo.textContent = filtri.tipo === 'lungo' && spiegaTipo.dataset.lungo ? spiegaTipo.dataset.lungo : spiegaWeekend;
   }
 
   function applica(nuovi) {
@@ -295,28 +299,36 @@ async function avvia() {
     indirizzoDeiFiltri();
   });
 
+  // Rifà modulo e lista per il profilo di adesso (dopo un cambio, o se i dati Premium arrivano dopo l'apertura).
+  // `parametri`: da dove leggere i filtri (il modulo dopo un cambio; l'indirizzo se i dati arrivano dopo l'apertura).
+  async function rifaiPerProfilo(parametri) {
+    if (radice.dataset.profilo === 'premium' && !premiumDati) premiumDati = (await window.dovaiPremium?.()) ?? null;
+    aggiornaModulo();
+    applica(leggiFiltri(parametri ?? new URLSearchParams(new FormData(modulo)), opzioni()));
+    riempiModulo(filtri, testoMeta);
+    if (!parametri) indirizzoDeiFiltri();
+    // Il volo cercato all'apertura che c'è solo in Premium: ora c'è, e si apre.
+    const daAprire = soloPremium?.k ?? (parametri && !cercato ? chiave : null);
+    if (daAprire && inPremium()) {
+      const volo = tutti().find(v => v.k === daAprire);
+      soloPremium = null;
+      if (volo) {
+        const articolo = apriVolo(volo);
+        articolo?.scrollIntoView({ block: 'start' });
+        if (!parametri) articolo?.querySelector('summary')?.focus({ preventScroll: true });
+      }
+    }
+  }
+
   // Cambio di profilo (profilo.js): la lista si rifà coi filtri del modulo, dentro la sua View Transition.
   // Tornando a Gratis le voci Premium spariscono e i loro valori tornano quelli di oggi (Weekend, 3 mesi).
   document.addEventListener('dovai:profilo', ev => {
-    const lavoro = (async () => {
-      if (ev.detail?.profilo === 'premium' && !premiumDati) premiumDati = (await window.dovaiPremium?.()) ?? null;
-      aggiornaModulo();
-      applica(leggiFiltri(new URLSearchParams(new FormData(modulo)), opzioni()));
-      riempiModulo(filtri, testoMeta);
-      indirizzoDeiFiltri();
-      // Il volo solo Premium cercato all'apertura: ora c'è, e si apre.
-      if (soloPremium && inPremium()) {
-        const volo = tutti().find(v => v.k === soloPremium.k);
-        soloPremium = null;
-        if (volo) {
-          const articolo = apriVolo(volo);
-          articolo?.scrollIntoView({ block: 'start' });
-          articolo?.querySelector('summary')?.focus({ preventScroll: true });
-        }
-      }
-    })();
-    ev.detail?.attese?.push(lavoro);
+    ev.detail?.attese?.push(rifaiPerProfilo());
   });
+
+  // La pagina è in Premium ma i dati non c'erano all'apertura (profilo cambiato mentre arrivava voli.json,
+  // o profilo.js arrivato dopo): si aspettano e la lista si rifà, così nessun cambio va perso.
+  if (radice.dataset.profilo === 'premium' && !premiumDati && window.dovaiPremium) rifaiPerProfilo(params);
 
   altri.addEventListener('click', () => {
     const prima = mostrati;

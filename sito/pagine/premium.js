@@ -28,7 +28,7 @@ export function pagina({ affiliato = KIWI_AFFILIATO, profiloEsempio = PROFILO_ES
       <p class="premium-piano"><a class="bottone bottone--contorno bottone--grande" href="#annuale" data-conta="premium-annuale">Annuale · 30 € l'anno</a><span class="riquadro__piccolo">Due mesi gratis</span></p>
       <p class="riquadro__piccolo premium-piani__nota">Lo togli quando vuoi.</p>
     </div>
-    ${grezzo(profiloEsempio ? linkGuardaPremium('premium-guarda') : '')}
+    ${grezzo(profiloEsempio ? linkGuardaPremium({ classe: 'premium-guarda' }) : '')}
     ${grezzo(dopoLaScelta('mensile', 'il mensile'))}
     ${grezzo(dopoLaScelta('annuale', "l'annuale"))}
   </div>

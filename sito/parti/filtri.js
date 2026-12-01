@@ -31,6 +31,9 @@ function aeroporti(bacino) {
       ${gruppi}`;
 }
 
+// La spiegazione quando si sceglie «Weekend lungo» (la mette esplora.js): la stessa definizione di «Come funziona».
+const SPIEGA_LUNGO = 'Parti da giovedì, torni entro lunedì.';
+
 // Il segmento «Weekend lungo» aperto e la sua etichetta, nel profilo Premium d'esempio.
 const SEGMENTI_PREMIUM = h`<label class="segmento se-premium"><input class="segmento__scelta" type="radio" name="tipo" value="weekend" checked disabled data-conta="filtro">Weekend</label>
       <label class="segmento se-premium"><input class="segmento__scelta" type="radio" name="tipo" value="lungo" disabled data-conta="filtro">Weekend lungo <span class="etichetta-premium">Premium</span></label>`;
@@ -54,7 +57,7 @@ export function filtri({ bacino, mesi = [], riepilogo = '', profilo = false } = 
       <span class="segmento segmento--attivo${gratis}" aria-current="true">Weekend</span>
       <a class="segmento${gratis}" href="/premium/" data-conta="premium-lucchetto">${grezzo(lucchetto('Weekend lungo', { nascosto: ' (solo Premium)' }))}</a>${grezzo(profilo ? '\n      ' + SEGMENTI_PREMIUM : '')}
     </div>
-    <p class="filtri__spiega" id="f-tipo-spiega">Parti venerdì dopo le 18:00 o sabato, torni domenica. Niente ferie.</p>
+    <p class="filtri__spiega" id="f-tipo-spiega"${grezzo(profilo ? h` data-lungo="${SPIEGA_LUNGO}"` : '')}>Parti venerdì dopo le 18:00 o sabato, torni domenica. Niente ferie.</p>
   </div>
   <div class="filtri__campo filtri__campo--prezzo">
     <label for="f-max">Fino a <output id="f-max-valore" for="f-max">${PREZZO_INIZIALE}</output> € a/r</label>

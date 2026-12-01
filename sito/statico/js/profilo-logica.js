@@ -23,7 +23,7 @@ function consiglioDiTratta(voce, settimane) {
   if (voce.rise != null) {
     return settimane <= voce.rise
       ? { tipo: 'compra', testo: 'Compra: da qui di solito sale' }
-      : { tipo: 'aspetta', testo: `Puoi aspettare: di solito sale da circa ${voce.rise} settimane prima` };
+      : { tipo: 'aspetta', testo: `Puoi aspettare: di solito sale da circa ${voce.rise} ${voce.rise === 1 ? 'settimana' : 'settimane'} prima` };
   }
   switch (voce.motivo) {
     case 'pochi-giorni': {

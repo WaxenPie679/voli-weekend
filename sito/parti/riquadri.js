@@ -29,7 +29,8 @@ export const GUARDA_PREMIUM = "Guarda com'è Premium, con i dati veri";
 
 // Il link che accende il profilo Premium d'esempio (solo con PROFILO_ESEMPIO). Si vede solo in Gratis e con
 // JavaScript (se-gratis, se-js): senza, il profilo non si accende e il link porterebbe a una pagina uguale.
-export const linkGuardaPremium = (classe = '') => h`<p class="guarda-premium se-gratis se-js${classe ? ' ' + classe : ''}"><a href="/?profilo=premium" data-conta="profilo-premium">${GUARDA_PREMIUM}</a></p>`;
+// `sulPosto` (riquadro in home): profilo.js cambia profilo senza ricaricare; su /premium/ il link porta alla home.
+export const linkGuardaPremium = ({ classe = '', sulPosto = false } = {}) => h`<p class="guarda-premium se-gratis se-js${classe ? ' ' + classe : ''}"><a href="/?profilo=premium"${grezzo(sulPosto ? ' data-profilo-scegli="premium"' : '')} data-conta="profilo-premium">${GUARDA_PREMIUM}</a></p>`;
 
 export function riquadroPremium({ profilo = false } = {}) {
   return h`<section class="riquadro riquadro--premium" aria-labelledby="titolo-premium">
@@ -41,6 +42,6 @@ export function riquadroPremium({ profilo = false } = {}) {
   <p class="premium__azione">
     <a class="bottone bottone--kiwi bottone--grande" href="/premium/" data-conta="premium-passa">Passa a Premium</a>
     <span class="riquadro__piccolo">3 € al mese o 30 € l'anno. Lo togli quando vuoi.</span>
-  </p>${grezzo(profilo ? '\n  ' + linkGuardaPremium() : '')}
+  </p>${grezzo(profilo ? '\n  ' + linkGuardaPremium({ sulPosto: true }) : '')}
 </section>`;
 }

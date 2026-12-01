@@ -69,3 +69,7 @@ test('filtraTipo: senza tipo vale weekend', () => {
   assert.deepEqual(filtraTipo(voli, 'weekend').map(v => v.k), [1, 2]);
   assert.deepEqual(filtraTipo(voli, 'lungo').map(v => v.k), [3]);
 });
+
+test('consiglio: «circa 1 settimana» al singolare', () => {
+  assert.equal(consiglio(volo(), solaAndata({ rise: 1, motivo: null, giorni: 90 }), ADESSO).testo, 'Puoi aspettare: di solito sale da circa 1 settimana prima');
+});

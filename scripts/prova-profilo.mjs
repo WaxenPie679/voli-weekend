@@ -85,6 +85,7 @@ async function prova(tipo) {
       const tutti = await pagina.locator('.biglietti article[data-k]').count();
       controlla(lunghi > 0 && lunghi === tutti, `«Weekend lungo» mostra solo weekend lunghi (${lunghi} su ${tutti})`);
       controlla((await pagina.locator('.filtri__riepilogo').textContent()).includes('Weekend lungo'), 'il riepilogo dice Weekend lungo');
+      controlla((await pagina.locator('#f-tipo-spiega').textContent()) === 'Parti da giovedì, torni entro lunedì.', 'con Weekend lungo la spiegazione è quella del weekend lungo');
       // L'indirizzo si aggiorna quando ci si ferma un attimo (esplora.js, 250 ms).
       await pagina.waitForURL(/tipo=lungo/, { timeout: 3000 }).catch(() => {});
       controlla(pagina.url().includes('tipo=lungo') && pagina.url().includes('profilo=premium'), `indirizzo con tipo=lungo e profilo=premium (${pagina.url()})`);
@@ -165,6 +166,72 @@ async function prova(tipo) {
       await contesto.close();
     } else {
       controlla(false, 'trovato un volo solo Premium per provare ?volo=');
+    }
+
+    // 7 · Mentre premium.json arriva (lento): niente lucchetti sui biglietti, «Weekend lungo» spento non si vede.
+    {
+      const { contesto, pagina, errori } = await apri(browser, {
+        prepara: c => c.route('**/premium.json', async r => { await new Promise(ok => setTimeout(ok, 2500)); await r.continue(); }),
+      });
+      await pagina.goto(`${BASE}/?profilo=premium`);
+      await pagina.waitForTimeout(800);
+      const pronto = await pagina.locator('input[name="tipo"][value="lungo"]:not([disabled])').count();
+      if (pronto === 0) {
+        controlla(await visibili(pagina, '.premium-chiuso') === 0, 'in attesa dei dati nessun lucchetto sui biglietti');
+        controlla(!(await pagina.locator('label.segmento', { hasText: 'Weekend lungo' }).isVisible()), 'in attesa dei dati «Weekend lungo» spento non si vede');
+      } else {
+        controlla(false, 'i dati Premium dovevano essere ancora in arrivo');
+      }
+      await pagina.waitForSelector('input[name="tipo"][value="lungo"]:not([disabled])', { timeout: 15000 });
+      controlla(await pagina.locator('label.segmento', { hasText: 'Weekend lungo' }).isVisible(), 'arrivati i dati «Weekend lungo» si vede');
+      controlla(errori.length === 0, `nessun errore in console ${errori.join(' | ')}`);
+      await contesto.close();
+    }
+
+    // 8 · Cambio a Premium mentre voli.json arriva ancora: la lista lo recupera.
+    {
+      const { contesto, pagina, errori } = await apri(browser, {
+        prepara: c => c.route('**/voli.json', async r => { await new Promise(ok => setTimeout(ok, 2000)); await r.continue(); }),
+      });
+      await pagina.goto(`${BASE}/`);
+      await pagina.locator('[role="radio"][data-profilo-scegli="premium"]').click();
+      await pagina.waitForSelector('input[name="tipo"][value="lungo"]:not([disabled])', { timeout: 15000 }).catch(() => {});
+      controlla(await pagina.locator('input[name="tipo"][value="lungo"]:not([disabled])').count() === 1, 'il cambio fatto durante il caricamento non si perde');
+      controlla(await pagina.locator('#f-mese option').count() > 4, 'e i mesi arrivano a 12');
+      controlla(errori.length === 0, `nessun errore in console ${errori.join(' | ')}`);
+      await contesto.close();
+    }
+
+    // 9 · Il link del riquadro Premium in home cambia profilo senza ricaricare.
+    {
+      const { contesto, pagina, errori } = await apri(browser);
+      await pagina.goto(`${BASE}/`);
+      await pagina.waitForSelector('.filtri--vivo');
+      await pagina.evaluate(() => { window.__stessaPagina = true; });
+      await pagina.locator('.riquadro--premium a', { hasText: "Guarda com'è Premium" }).click();
+      await pagina.waitForFunction(() => document.documentElement.dataset.profilo === 'premium', null, { timeout: 15000 }).catch(() => {});
+      controlla(await profilo(pagina) === 'premium' && await pagina.evaluate(() => window.__stessaPagina === true), 'il link del riquadro accende Premium sul posto');
+      controlla(errori.length === 0, `nessun errore in console ${errori.join(' | ')}`);
+      await contesto.close();
+    }
+
+    // 10 · Pagine senza esploratore: il profilo vale dallo stato, premium.json non si scarica.
+    {
+      let richieste = 0;
+      const { contesto, pagina, errori } = await apri(browser, {
+        prepara: c => c.route('**/premium.json', r => { richieste++; return r.fulfill({ status: 500, body: 'no' }); }),
+      });
+      await pagina.goto(`${BASE}/come-funziona/?profilo=premium`);
+      await pagina.waitForTimeout(600);
+      controlla(await profilo(pagina) === 'premium', 'come funziona si apre in Premium');
+      await pagina.locator('[role="radio"][data-profilo-scegli="gratis"]').click();
+      await pagina.locator('[role="radio"][data-profilo-scegli="premium"]').click();
+      await pagina.waitForTimeout(400);
+      controlla(await profilo(pagina) === 'premium', 'il cambio funziona senza dati');
+      controlla(richieste === 0, `nessuna richiesta di premium.json (${richieste})`);
+      controlla(!(await pagina.getByText('I dati Premium adesso non si caricano.').isVisible()), 'nessun errore mostrato');
+      controlla(errori.length === 0, `nessun errore in console ${errori.join(' | ')}`);
+      await contesto.close();
     }
 
     // 6 · Senza JavaScript il sito è quello Gratis di oggi.
