@@ -46,8 +46,10 @@ jobs:
         timeout-minutes: 110
       # Riepilogo per i grafici: se fallisce, i dati del giorno si pubblicano lo stesso
       - id: summary
-        if: always() && matrix.gruppo == 'puglia'
+        if: always()
         run: node src/history/summary.js --dir ./history --out ./summary
+        env:
+          GRUPPO: ${{ matrix.gruppo }}
         timeout-minutes: 5
         continue-on-error: true
       - id: publish_history
@@ -58,8 +60,8 @@ jobs:
         run: bash scripts/publish-data.sh ./data premium${{ matrix.suffix }}.json
         timeout-minutes: 5
         continue-on-error: true
-      # Il riepilogo va sul branch `summary` (un solo commit orfano, sostituito ogni notte),
+      # Il riepilogo va sul branch `summary<suffisso>` del gruppo (un solo commit orfano, sostituito ogni notte),
       # solo se anche i dati del giorno sono stati pubblicati: non deve mostrare un giorno assente da `history`
-      - if: always() && matrix.gruppo == 'puglia' && steps.summary.outcome == 'success' && steps.publish_history.outcome == 'success'
-        run: bash scripts/publish-summary.sh ./summary
+      - if: always() && steps.summary.outcome == 'success' && steps.publish_history.outcome == 'success'
+        run: bash scripts/publish-summary.sh ./summary summary${{ matrix.suffix }}
         timeout-minutes: 5
