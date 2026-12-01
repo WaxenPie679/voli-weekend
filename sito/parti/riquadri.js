@@ -1,6 +1,6 @@
 // I riquadri tra i biglietti: «Te lo scriviamo noi» (canale ed email) e Premium.
 // Canale WhatsApp e riassunto email non esistono ancora: si dice così, senza finti moduli.
-import { h } from '../statico/js/html.js';
+import { h, grezzo } from '../statico/js/html.js';
 import { BACINI } from '../config.js';
 
 export function riquadroCanale({ bacino } = {}) {
@@ -25,7 +25,14 @@ export function riquadroCanale({ bacino } = {}) {
 </section>`;
 }
 
-export function riquadroPremium() {
+export const GUARDA_PREMIUM = "Guarda com'è Premium, con i dati veri";
+
+// Il link che accende il profilo Premium d'esempio (solo con PROFILO_ESEMPIO). Si vede solo in Gratis e con
+// JavaScript (se-gratis, se-js): senza, il profilo non si accende e il link porterebbe a una pagina uguale.
+// `sulPosto` (riquadro in home): profilo.js cambia profilo senza ricaricare; su /premium/ il link porta alla home.
+export const linkGuardaPremium = ({ classe = '', sulPosto = false } = {}) => h`<p class="guarda-premium se-gratis se-js${classe ? ' ' + classe : ''}"><a href="/?profilo=premium"${grezzo(sulPosto ? ' data-profilo-scegli="premium"' : '')} data-conta="profilo-premium">${GUARDA_PREMIUM}</a></p>`;
+
+export function riquadroPremium({ profilo = false } = {}) {
   return h`<section class="riquadro riquadro--premium" aria-labelledby="titolo-premium">
   <h2 id="titolo-premium">Premium · ti diciamo anche quando comprare</h2>
   <ul class="premium__lista">
@@ -35,6 +42,6 @@ export function riquadroPremium() {
   <p class="premium__azione">
     <a class="bottone bottone--kiwi bottone--grande" href="/premium/" data-conta="premium-passa">Passa a Premium</a>
     <span class="riquadro__piccolo">3 € al mese o 30 € l'anno. Lo togli quando vuoi.</span>
-  </p>
+  </p>${grezzo(profilo ? '\n  ' + linkGuardaPremium({ sulPosto: true }) : '')}
 </section>`;
 }

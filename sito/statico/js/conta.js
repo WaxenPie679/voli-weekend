@@ -27,7 +27,9 @@ export function daContare({ type, button, target }) {
 
 // Clic di interesse: contano una volta per pagina, così chi tocca più volte non gonfia le soglie.
 // Kiwi e compagnia no: ogni clic è un volo diverso.
-const UNA_VOLTA = new Set(['canale', 'email', 'premium-passa', 'premium-lucchetto', 'premium-menu', 'premium-mensile', 'premium-annuale', 'premium-avvisami']);
+// Il cambio di profilo (Gratis / Premium d'esempio) conta solo quando lo fa chi visita, mai all'apertura.
+const UNA_VOLTA = new Set(['canale', 'email', 'premium-passa', 'premium-lucchetto', 'premium-menu', 'premium-mensile', 'premium-annuale', 'premium-avvisami',
+  'profilo-premium', 'profilo-gratis']);
 
 export function daInviare(nome, { gia, percorso }) {
   if (nome === 'premium-menu' && percorso === '/premium/') return false;
@@ -57,6 +59,11 @@ function avvia() {
   };
   document.addEventListener('click', suClic, { capture: true, passive: true });
   document.addEventListener('auxclick', suClic, { capture: true, passive: true });
+  // Conteggi chiesti da altri script (profilo.js: il cambio di profilo anche con le frecce), con le stesse regole.
+  document.addEventListener('dovai:conta', ev => {
+    const nome = ev.detail?.nome;
+    if (typeof nome === 'string' && daInviare(nome, { gia, percorso: percorsoPulito(location.pathname) })) invia(nome);
+  });
   let ultimoFiltro = 0;
   document.addEventListener('change', ev => {
     if (!ev.target?.matches?.('[data-conta="filtro"]')) return;

@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DateTime } from 'luxon';
-import { quantile, reliability, risePoint, buildSummary, writeSummary } from '../src/history/summary.js';
+import { quantile, reliability, risePoint, riseReason, relativeCurve, relativeAdvice, buildSummary, writeSummary } from '../src/history/summary.js';
 import { encodeCsv } from '../src/history/store.js';
 
 const row = (airline, origin, dest, date, state, price = null) => ({ airline, origin, dest, date, state, price });
@@ -233,4 +233,168 @@ test('writeSummary: senza file giornalieri rifiuta e lascia intatto il riepilogo
     await rm(dir, { recursive: true, force: true });
     await rm(empty, { recursive: true, force: true });
   }
+});
+
+test('riseReason: motivo per cui manca il consiglio', () => {
+  const salita = curveOf([90, 80, 70, 50, 50, 50, 50, 50, 50, 50]);
+  assert.equal(riseReason(salita, 'prima'), 'pochi-giorni');
+  assert.equal(riseReason(curveOf([90, 80, 70, 50, 50, 50, 50]), 'crescita'), 'poche-settimane');
+  assert.equal(riseReason(curveOf([50, 60, 70, 80, 90, 90, 90, 90, 90, 90]), 'crescita'), 'minimo-ora');
+  assert.equal(riseReason(curveOf([50, 50, 50, 50, 50, 50, 50, 50, 50, 50]), 'crescita'), 'nessuna-salita');
+  assert.equal(riseReason(salita, 'crescita'), null);
+});
+
+test('buildSummary: città di ripiego con basi di casa configurabili', () => {
+  const days = [{ day: '2026-11-12', rows: [
+    row('ryanair', 'FCO', 'STN', '2026-11-20', 'prezzo', 30),
+    row('ryanair', 'STN', 'FCO', '2026-11-22', 'prezzo', 40),
+  ] }];
+  const { files } = buildSummary(days, {}, { ...opts, home: ['FCO', 'CIA'] });
+  assert.equal(files.get('FCO-STN').city, 'STN');
+  assert.equal(files.get('STN-FCO').city, 'STN');
+});
+
+test('buildSummary: motivo accanto a rise per ogni compagnia', () => {
+  const days = [{ day: '2026-11-12', rows: [row('ryanair', 'BDS', 'TRN', '2026-11-20', 'prezzo', 30)] }];
+  const a = buildSummary(days, routes, opts).files.get('BDS-TRN').airlines.ryanair;
+  assert.equal(a.rise, null);
+  assert.equal(a.motivo, 'pochi-giorni');
+});
+
+// ---- curva relativa per volo ----
+
+test('relativeCurve: ogni volo confrontato con la sua settimana di partenza', () => {
+  const units = [
+    new Map([[0, [100]], [2, [80, 80]]]),
+    new Map([[0, [50]], [2, [60]]]),
+    new Map([[0, [200]], [2, [100]]]),
+  ];
+  const rows = relativeCurve(units);
+  assert.deepEqual(rows.find((r) => r[0] === 2), [2, -0.2, -0.35, 0, 3]);
+  assert.deepEqual(rows.find((r) => r[0] === 0), [0, 0, 0, 0, 3]);
+});
+
+test('relativeCurve: un volo senza settimana 0 non conta', () => {
+  const rows = relativeCurve([new Map([[3, [70]]])]);
+  assert.deepEqual(rows, []);
+});
+
+// 15 notti consecutive (16-30 nov) di 3 voli BRI->STN; il prezzo dipende dai giorni alla partenza d
+const relRows = (priceOf, dates = ['2026-11-28', '2026-11-29', '2026-11-30']) => {
+  const days = [];
+  for (let i = 0; i < 15; i++) {
+    const day = DateTime.fromISO('2026-11-16', { zone: 'utc' }).plus({ days: i }).toISODate();
+    const rows = [];
+    for (const date of dates) {
+      const d = Math.round((Date.parse(date) - Date.parse(day)) / 86400000);
+      if (d >= 0) rows.push(row('ryanair', 'BRI', 'STN', date, 'prezzo', priceOf(d)));
+    }
+    days.push({ day, rows });
+  }
+  return days;
+};
+
+test('buildSummary: relativa per compagnia, solo dai voli visti fino alla partenza', () => {
+  const days = relRows((d) => 80 - 10 * Math.floor(d / 7)); // più lontano = più economico
+  const a = buildSummary(days, {}, opts).files.get('BRI-STN').airlines.ryanair;
+  const w1 = a.relativa.find((r) => r[0] === 1);
+  assert.equal(w1[4], 3);
+  assert.ok(w1[1] < 0);
+  assert.deepEqual(a.relativa.find((r) => r[0] === 0), [0, 0, 0, 0, 3]);
+  // curve: valore ricavato dal codice precedente, non deve cambiare
+  assert.deepEqual(a.curve, [[0, 80, 80, 80, 21], [1, 70, 70, 70, 20], [2, 60, 60, 60, 1]]);
+  assert.equal(a.rise, null);
+  assert.equal(a.motivo, 'pochi-giorni');
+  assert.ok('riseRelativa' in a && 'motivoRelativa' in a);
+  assert.equal(a.settimaneUtili, 0);
+});
+
+test('buildSummary: voli oltre 52 settimane non entrano nella relativa', () => {
+  // A parte a 52 settimane dalla prima notte, B a 53; entrambi visti anche fino alla partenza (settimana 0)
+  const days = [
+    { day: '2026-11-12', rows: [
+      row('ryanair', 'BDS', 'TRN', '2027-11-12', 'prezzo', 40),
+      row('ryanair', 'BDS', 'TRN', '2027-11-19', 'prezzo', 40),
+    ] },
+    { day: '2027-11-12', rows: [] },
+    { day: '2027-11-19', rows: [] },
+  ];
+  const a = buildSummary(days, routes, opts).files.get('BDS-TRN').airlines.ryanair;
+  const weeks = a.relativa.map((r) => r[0]);
+  assert.ok(weeks.includes(0));
+  assert.ok(weeks.includes(52)); // la settimana 52 resta...
+  assert.equal(a.relativa.find((r) => r[0] === 52)[4], 1); // ...solo con A: B (settimana 53) non è accorpato
+  assert.ok(!weeks.includes(53));
+  assert.equal(a.curve.find((r) => r[0] === 52)[4], 2); // l'istogramma esistente accorpa ancora
+});
+
+test('relativeAdvice: con meno di 8 settimane utili → motivo poche-settimane e settimaneUtili', () => {
+  const rows = [0, 1, 2].map((w) => [w, 0, 0, 0, 6]);
+  assert.deepEqual(relativeAdvice(rows), { rise: null, motivo: 'poche-settimane', settimaneUtili: 3 });
+});
+
+// ---- andata e ritorno dello stesso weekend ----
+// Sabato 2026-12-05: notte 2026-11-28 = settimana 1, notte 2026-12-04 = settimana 0.
+const tr = (airline, origin, dest, date, price, time = '') => ({ airline, origin, dest, date, state: 'prezzo', price, time });
+const homeOpts = { generatedAt: '2026-11-13T03:00:00Z', home: ['BRI'] };
+
+test('buildSummary: andataRitorno solo per le tratte che partono da casa', () => {
+  const days = [{ day: '2026-12-04', rows: [tr('ryanair', 'BRI', 'STN', '2026-12-05', 40), tr('ryanair', 'STN', 'BRI', '2026-12-06', 30)] }];
+  const { files } = buildSummary(days, {}, homeOpts);
+  assert.ok(files.get('BRI-STN').andataRitorno);
+  assert.ok(!('andataRitorno' in files.get('STN-BRI')));
+});
+
+test('andataRitorno: coppia più economica della stessa notte, compagnie diverse ammesse', () => {
+  const days = [
+    { day: '2026-11-28', rows: [
+      tr('ryanair', 'BRI', 'STN', '2026-12-05', 40), tr('wizz', 'BRI', 'STN', '2026-12-05', 30),
+      tr('ryanair', 'STN', 'BRI', '2026-12-06', 25),
+    ] },
+    { day: '2026-12-04', rows: [
+      tr('ryanair', 'BRI', 'STN', '2026-12-05', 70), tr('wizz', 'BRI', 'STN', '2026-12-05', 70),
+      tr('ryanair', 'STN', 'BRI', '2026-12-06', 30),
+    ] },
+  ];
+  const ar = buildSummary(days, {}, homeOpts).files.get('BRI-STN').andataRitorno;
+  assert.deepEqual(ar.relativa.find((r) => r[0] === 1), [1, -0.45, -0.45, -0.45, 1]); // (30 + 25) / 100 − 1
+  assert.deepEqual(ar.relativa.find((r) => r[0] === 0), [0, 0, 0, 0, 1]);
+  assert.deepEqual(Object.keys(ar).sort(), ['motivo', 'relativa', 'rise', 'settimaneUtili']);
+});
+
+test('andataRitorno: la notte del sabato non conta per la settimana 0', () => {
+  const base = [
+    { day: '2026-11-28', rows: [tr('ryanair', 'BRI', 'STN', '2026-12-05', 40), tr('ryanair', 'STN', 'BRI', '2026-12-06', 20)] },
+    { day: '2026-12-04', rows: [tr('ryanair', 'BRI', 'STN', '2026-12-05', 80), tr('ryanair', 'STN', 'BRI', '2026-12-06', 20)] },
+  ];
+  const withSat = [...base, { day: '2026-12-05', rows: [tr('ryanair', 'BRI', 'STN', '2026-12-05', 400)] }];
+  const a = buildSummary(base, {}, homeOpts).files.get('BRI-STN').andataRitorno.relativa;
+  const b = buildSummary(withSat, {}, homeOpts).files.get('BRI-STN').andataRitorno.relativa;
+  assert.deepEqual(b, a);
+  assert.deepEqual(a.find((r) => r[0] === 0), [0, 0, 0, 0, 1]);
+});
+
+test('andataRitorno: venerdì prima delle 18 non è un\'andata', () => {
+  const days = [
+    { day: '2026-11-28', rows: [
+      tr('ryanair', 'BRI', 'STN', '2026-12-04', 10, '10:00-12:00'), // venerdì mattina: non vale
+      tr('ryanair', 'BRI', 'STN', '2026-12-05', 40),
+      tr('ryanair', 'STN', 'BRI', '2026-12-06', 20),
+    ] },
+    { day: '2026-12-03', rows: [tr('ryanair', 'BRI', 'STN', '2026-12-05', 120)] },
+  ];
+  const ar = buildSummary(days, {}, homeOpts).files.get('BRI-STN').andataRitorno;
+  // settimana 1: 40 + 20 = 60 (non 30); settimana 0: 120 + 20 = 140
+  assert.equal(ar.relativa.find((r) => r[0] === 1)[1], -0.57); // 60/140 − 1, arrotondato dalla quantile
+});
+
+test('andataRitorno: weekend oltre 52 settimane scartati, nessuna andata solo-ritorno', () => {
+  const days = [
+    { day: '2026-12-04', rows: [tr('ryanair', 'BRI', 'STN', '2028-01-08', 40), tr('ryanair', 'STN', 'BRI', '2028-01-09', 20)] },
+    { day: '2028-01-07', rows: [] },
+  ];
+  const ar = buildSummary(days, {}, homeOpts).files.get('BRI-STN').andataRitorno;
+  assert.deepEqual(ar.relativa, [[0, 0, 0, 0, 1]]); // scartato, non accorpato nella settimana 52
+  const back = buildSummary([{ day: '2026-12-04', rows: [tr('ryanair', 'STN', 'BRI', '2026-12-06', 20)] }], {}, homeOpts);
+  assert.ok(!('andataRitorno' in back.files.get('STN-BRI')));
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, existsSync, writeFileSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, copyFileSync, cpSync, readFileSync, existsSync, writeFileSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
 import { prepara, MSG_TITOLARE, workerPrivato } from '../../sito/build.js';
@@ -21,7 +21,7 @@ function cartelle() {
 test('prepara scrive pagine, voli.json, sitemap, robots e _headers', async () => {
   const { dati, out } = cartelle();
   const r = await prepara({ cartella: dati, out, adesso: ADESSO, privato: false });
-  assert.equal(r.pagine, 10);
+  assert.equal(r.pagine, 11);
   assert.ok(!existsSync(join(out, '_worker.js')));
   for (const f of ['index.html', 'puglia/index.html', 'premium/index.html', 'privacy/index.html', '404.html', 'css/sito.css', 'js/formati.js', 'caratteri/gabarito.woff2', 'img/favicon.svg'])
     assert.ok(existsSync(join(out, f)), f);
@@ -116,8 +116,8 @@ test('il contatore conosce tutte le pagine scritte da prepara', async () => {
   const { dati, out } = cartelle();
   await prepara({ cartella: dati, out, adesso: ADESSO });
   const pagine = readFileSync(join(out, '_headers'), 'utf8').split('\n')
-    .filter(r => r.startsWith('/') && !r.includes('*') && !['/voli.json', '/sitemap.xml', '/robots.txt'].includes(r));
-  assert.equal(pagine.length, 10);
+    .filter(r => r.startsWith('/') && !r.includes('*') && !['/voli.json', '/premium.json', '/sitemap.xml', '/robots.txt'].includes(r));
+  assert.equal(pagine.length, 11);
   for (const p of pagine) assert.ok(PERCORSI.includes(p), p);
 });
 
@@ -177,4 +177,86 @@ test('prepara privato: il worker importa il contatore da un percorso che esiste'
   const percorsi = [...w.matchAll(/from '([^']+)'/g)].map(m => m[1]);
   assert.equal(percorsi.length, 3);
   for (const p of percorsi) assert.ok(existsSync(resolve(out, p)), p);
+});
+
+test('profilo d\'esempio: premium.json solo se acceso; lo storico sempre, con le tratte in entrambe le direzioni', async () => {
+  const { dati, out } = cartelle();
+  cpSync(new URL('./fixtures/storico/', import.meta.url), dati, { recursive: true });
+  const spento = await prepara({ cartella: dati, out, adesso: ADESSO, profiloEsempio: false });
+  assert.ok(!existsSync(join(out, 'premium.json')));
+  assert.ok(existsSync(join(out, 'storico/indice.json')));
+  assert.ok(spento.avvisi.some(a => a.includes('summary-milano')));
+  await prepara({ cartella: dati, out, adesso: ADESSO, profiloEsempio: true });
+  const p = JSON.parse(readFileSync(join(out, 'premium.json'), 'utf8'));
+  assert.equal(p.generato, ADESSO.toISOString());
+  assert.ok(Array.isArray(p.voli));
+  assert.deepEqual(p.consigli['BRI-STN|Ryanair'], { rise: null, motivo: 'pochi-giorni', giorni: 20 });
+  assert.ok(p.voli.length > 0);
+  for (const v of p.voli) assert.ok(!('k' in v) && !('url' in v));
+  const indice = JSON.parse(readFileSync(join(out, 'storico/indice.json'), 'utf8'));
+  assert.equal(indice.bacini.find(b => b.slug === 'puglia').pronto, true);
+  assert.equal(indice.bacini.find(b => b.slug === 'milano-bergamo').pronto, false);
+  for (const t of ['BRI-STN', 'STN-BRI', 'FCO-BRI']) assert.ok(existsSync(join(out, `storico/tratte/${t}.json`)), t);
+  const intestazioni = readFileSync(join(out, '_headers'), 'utf8');
+  assert.match(intestazioni, /^\/premium\.json\n  Cache-Control: public, max-age=300$/m);
+  assert.match(intestazioni, /^\/storico\/\*\n  Cache-Control: public, max-age=300$/m);
+});
+
+test('senza riepiloghi né premium la build non si ferma: storico con i bacini non pronti', async () => {
+  const { dati, out } = cartelle();
+  const r = await prepara({ cartella: dati, out, adesso: ADESSO });
+  const indice = JSON.parse(readFileSync(join(out, 'storico/indice.json'), 'utf8'));
+  assert.ok(indice.bacini.every(b => b.pronto === false));
+  assert.deepEqual(JSON.parse(readFileSync(join(out, 'premium.json'), 'utf8')).voli, []);
+  assert.ok(r.avvisi.some(a => a.includes('summary-roma')));
+});
+
+test('prepara finisce anche con riepiloghi e file Premium malformati: storico vuoto e nessun volo Premium, con un avviso', async () => {
+  const { dati, out } = cartelle();
+  const fix = p => new URL('./fixtures/storico/' + p, import.meta.url);
+  mkdirSync(join(dati, 'summary'));
+  copyFileSync(fix('summary/index.json'), join(dati, 'summary/index.json'));
+  const rotto = JSON.parse(readFileSync(fix('summary/BRI-STN.json'), 'utf8'));
+  rotto.airlines = { ryanair: null };
+  writeFileSync(join(dati, 'summary/BRI-STN.json'), JSON.stringify(rotto));
+  copyFileSync(fix('summary/STN-BRI.json'), join(dati, 'summary/STN-BRI.json'));
+  const premiumRotto = JSON.parse(readFileSync(fix('premium.json'), 'utf8'));
+  premiumRotto.entries = { non: 'una lista' };
+  writeFileSync(join(dati, 'premium.json'), JSON.stringify(premiumRotto));
+  const r = await prepara({ cartella: dati, out, adesso: ADESSO, privato: false, profiloEsempio: true });
+  assert.ok(r.pagine > 0);
+  const premium = JSON.parse(readFileSync(join(out, 'premium.json'), 'utf8'));
+  assert.deepEqual(premium.voli, []);
+  assert.ok(existsSync(join(out, 'storico/indice.json')));
+});
+
+test('prepara: se la derivazione dello storico stessa fallisce ripiega su indice vuoto, con avviso', async () => {
+  const { dati, out } = cartelle();
+  const fix = p => new URL('./fixtures/storico/' + p, import.meta.url);
+  mkdirSync(join(dati, 'summary'));
+  copyFileSync(fix('summary/index.json'), join(dati, 'summary/index.json'));
+  copyFileSync(fix('summary/BRI-STN.json'), join(dati, 'summary/BRI-STN.json'));
+  // Nessun controllo di forma può prevedere ogni guasto: `derivazioni` sostituisce le derivazioni con una che lancia.
+  const { avvisi, pagine } = await prepara({
+    cartella: dati, out, adesso: ADESSO, privato: false, profiloEsempio: true,
+    derivazioni: { storico: () => { throw new Error('rotto'); }, premium: () => { throw new Error('rotto'); } },
+  });
+  assert.ok(pagine > 0);
+  assert.ok(avvisi.some(a => /storico/i.test(a)));
+  assert.ok(avvisi.some(a => /Premium/.test(a)));
+  const indice = JSON.parse(readFileSync(join(out, 'storico/indice.json'), 'utf8'));
+  assert.ok(indice.bacini.every(b => b.pronto === false));
+});
+
+test('worker privato: i .json si tengono 5 minuti nel browser, tutto il resto no-store', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'worker-cache-'));
+  const file = join(dir, 'w.mjs');
+  writeFileSync(file, workerPrivato('segreto'));
+  const w = (await import(file)).default;
+  const env = { ASSETS: { fetch: async () => new Response('ok') } };
+  const chiedi = async percorso => (await w.fetch(new Request('https://dovaivoli.it' + percorso, { headers: { Authorization: 'Basic ' + btoa('b:segreto') } }), env)).headers.get('Cache-Control');
+  assert.equal(await chiedi('/premium.json'), 'private, max-age=300');
+  assert.equal(await chiedi('/storico/tratte/BRI-STN.json?x=1'), 'private, max-age=300');
+  assert.equal(await chiedi('/'), 'private, no-store');
+  assert.equal(await chiedi('/js/storico.js'), 'private, no-store');
 });

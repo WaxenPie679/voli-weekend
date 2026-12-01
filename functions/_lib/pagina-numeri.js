@@ -12,6 +12,7 @@ const NOMI = {
   'premium-menu': 'Premium nel menù', 'premium-mensile': 'Scelta mensile', 'premium-annuale': 'Scelta annuale',
   'premium-avvisami': 'Avvisami', kiwi: 'Kiwi', compagnia: 'Compagnia', canale: 'Te lo scriviamo noi · canale',
   email: 'Te lo scriviamo noi · email', filtro: 'Filtri usati',
+  'profilo-premium': 'Passa a Premium d\'esempio', 'profilo-gratis': 'Torna a Gratis',
 };
 
 const STILE = `

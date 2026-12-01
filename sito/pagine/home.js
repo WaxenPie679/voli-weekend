@@ -4,7 +4,7 @@ import { filtri, mesiDeiVoli } from '../parti/filtri.js';
 import { riquadroCanale, riquadroPremium } from '../parti/riquadri.js';
 import { striscia } from '../parti/striscia.js';
 import { delGiorno } from '../parti/del-giorno.js';
-import { KIWI_AFFILIATO } from '../config.js';
+import { KIWI_AFFILIATO, PROFILO_ESEMPIO } from '../config.js';
 import { documento, apertura, voliIniziali, riepilogo, elencoBiglietti, elencoMete, SCRIPT_ESPLORA, SCRIPT_AEREO } from './comune.js';
 
 const METE_IN_HOME = 12;
@@ -23,7 +23,7 @@ function metePiuBasse(bacini) {
   return [...migliori.values()].sort((a, b) => a.p - b.p || a.citta.localeCompare(b.citta, 'it')).slice(0, METE_IN_HOME);
 }
 
-export function pagina({ voli, bacini, adesso, affiliato = KIWI_AFFILIATO }) {
+export function pagina({ voli, bacini, adesso, affiliato = KIWI_AFFILIATO, profiloEsempio = PROFILO_ESEMPIO }) {
   const iniziali = voliIniziali(voli);
   const mete = metePiuBasse(bacini);
   const lista = elencoBiglietti({ voli: iniziali, tutti: voli, adesso, affiliato, riquadro: riquadroCanale(), dopo: CANALE_DOPO, pagina: '/' });
@@ -36,12 +36,12 @@ ${grezzo(striscia(voli))}
 <section class="sezione sezione--voli" aria-labelledby="titolo-voli">
   <div class="contenitore">
     <h2 class="nascosto" id="titolo-voli">I voli</h2>
-    ${grezzo(filtri({ mesi: mesiDeiVoli(voli), riepilogo: riepilogo(iniziali.length, 'da tutti gli aeroporti') }))}
+    ${grezzo(filtri({ mesi: mesiDeiVoli(voli), riepilogo: riepilogo(iniziali.length, 'da tutti gli aeroporti'), profilo: profiloEsempio }))}
     ${grezzo(lista)}
   </div>
 </section>
 <section class="sezione">
-  <div class="contenitore">${grezzo(riquadroPremium())}</div>
+  <div class="contenitore">${grezzo(riquadroPremium({ profilo: profiloEsempio }))}</div>
 </section>
 ${grezzo(mete.length ? h`<section class="sezione" aria-labelledby="titolo-mete">
   <div class="contenitore">
@@ -62,6 +62,7 @@ ${grezzo(mete.length ? h`<section class="sezione" aria-labelledby="titolo-mete">
       affiliato,
       extra: SCRIPT_AEREO + SCRIPT_ESPLORA,
       aereo: true,
+      profilo: profiloEsempio,
     }),
   };
 }

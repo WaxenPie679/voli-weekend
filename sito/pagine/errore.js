@@ -1,9 +1,9 @@
 // La pagina 404 (SERVIZIO.md §C): cosa è successo e dove andare, senza colpe.
 import { h, grezzo } from '../statico/js/html.js';
-import { BACINI, KIWI_AFFILIATO } from '../config.js';
+import { BACINI, KIWI_AFFILIATO, PROFILO_ESEMPIO } from '../config.js';
 import { documento, apertura } from './comune.js';
 
-export function pagina({ affiliato = KIWI_AFFILIATO } = {}) {
+export function pagina({ affiliato = KIWI_AFFILIATO, profiloEsempio = PROFILO_ESEMPIO } = {}) {
   const bacini = BACINI.map(b => grezzo(h`<a class="bottone bottone--contorno" href="/${b.slug}/">${b.nome}</a>`));
   const corpo = h`${grezzo(apertura({ titolo: "Questa pagina non c'è." }))}
 <section class="sezione">
@@ -23,6 +23,7 @@ export function pagina({ affiliato = KIWI_AFFILIATO } = {}) {
       indicizza: false,
       corpo,
       affiliato,
+      profilo: profiloEsempio,
     }),
   };
 }

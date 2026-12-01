@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { h, grezzo } from '../../sito/statico/js/html.js';
 import { biglietto } from '../../sito/parti/biglietto.js';
 import { testa } from '../../sito/parti/testa.js';
@@ -13,6 +14,7 @@ import { pagina as bacino, pagine as bacini } from '../../sito/pagine/bacino.js'
 import { pagina as premium } from '../../sito/pagine/premium.js';
 import { pagine as servizio } from '../../sito/pagine/servizio.js';
 import { pagina as errore } from '../../sito/pagine/errore.js';
+import { pagina as storico } from '../../sito/pagine/storico.js';
 import { striscia } from '../../sito/parti/striscia.js';
 import { delGiorno } from '../../sito/parti/del-giorno.js';
 
@@ -107,6 +109,17 @@ test('biglietto: «Da sapere» solo per gli aeroporti lontani, «Altre date» so
   assert.ok(conAltre.includes('Altre date per Parigi'));
   assert.ok(conAltre.includes('?volo=bri-cdg-2027-01-09-0700-2027-01-10-2000'));
   assert.ok(conAltre.includes('54 € a/r'));
+});
+
+test('biglietto nello storico: niente «Ricevilo prima» (ancora assente) né «Storico prezzi» (la stessa pagina)', () => {
+  const fuori = biglietto(volo, { adesso, aperto: true });
+  assert.ok(fuori.includes('href="#te-lo-scriviamo"'));
+  assert.ok(fuori.includes('href="/storico/?da='));
+  const dentro = biglietto(volo, { adesso, aperto: true, nelloStorico: true });
+  assert.ok(!dentro.includes('te-lo-scriviamo'));
+  assert.ok(!dentro.includes('/storico/'));
+  assert.ok(!dentro.includes('matrice__altro'), 'senza altre date il blocco non c\'è');
+  assert.ok(dentro.includes('Vedi su Kiwi'));
 });
 
 test('biglietto: i testi dei dati vengono sempre puliti', () => {
@@ -487,8 +500,8 @@ test('404: «Questa pagina non c\'è», collegamenti ai bacini, non indicizzata'
 });
 
 test('tutte le pagine: solo collegamenti interni a pagine che esistono', () => {
-  const esistenti = new Set(['/', '/puglia/', '/milano-bergamo/', '/roma/', '/premium/', '/come-funziona/', '/domande/', '/privacy/', '/note-legali/']);
-  const tutte = [home(ctx), ...bacini(ctx), premium(ctx), ...servizio(ctx), errore(ctx)];
+  const esistenti = new Set(['/', '/puglia/', '/milano-bergamo/', '/roma/', '/premium/', '/storico/', '/come-funziona/', '/domande/', '/privacy/', '/note-legali/']);
+  const tutte = [home(ctx), ...bacini(ctx), premium(ctx), storico(ctx), ...servizio(ctx), errore(ctx)];
   for (const p of tutte) {
     for (const [, href] of p.html.matchAll(/<a [^>]*href="(\/[^"?#]*)/g)) {
       assert.ok(esistenti.has(href), `${p.percorso} punta a ${href}`);
@@ -497,7 +510,7 @@ test('tutte le pagine: solo collegamenti interni a pagine che esistono', () => {
 });
 
 test('nessuna pagina mostra [object Object]', () => {
-  for (const p of [home(ctx), ...bacini(ctx), premium(ctx), ...servizio(ctx), errore(ctx)]) {
+  for (const p of [home(ctx), ...bacini(ctx), premium(ctx), storico(ctx), ...servizio(ctx), errore(ctx)]) {
     assert.ok(!p.html.includes('[object'), p.percorso);
   }
 });
@@ -609,4 +622,187 @@ test('riquadro Premium invariato', () => {
   const r = riquadroPremium();
   assert.ok(r.includes('>Passa a Premium</a>'));
   assert.ok(r.includes("3 € al mese o 30 € l'anno. Lo togli quando vuoi."));
+});
+
+// ---------- Profilo Gratis / Premium d'esempio ----------
+
+const STRISCIA_PROFILO = "Stai guardando Premium d'esempio, con i dati veri. Premium non è ancora in vendita.";
+const tutteLePagine = c => [home(c), ...bacini(c), premium(c), storico(c), ...servizio(c), errore(c)];
+
+test('profilo: con PROFILO_ESEMPIO ogni pagina ha l\'interruttore (radiogroup con due radio), la striscia e profilo.js', () => {
+  for (const p of tutteLePagine({ ...ctx, profiloEsempio: true })) {
+    const gruppo = p.html.match(/<div [^>]*role="radiogroup"[\s\S]*?<\/div>/)?.[0];
+    assert.ok(gruppo, `${p.percorso}: manca l'interruttore`);
+    assert.equal((gruppo.match(/role="radio"/g) ?? []).length, 2, p.percorso);
+    assert.match(gruppo, /aria-checked="true"[^>]*>Gratis</, p.percorso);
+    assert.ok(leggibile(gruppo).includes('Premium · esempio'), p.percorso);
+    const testo = leggibile(p.html);
+    assert.ok(testo.includes(STRISCIA_PROFILO), `${p.percorso}: manca la striscia`);
+    assert.ok(testo.includes('Torna a Gratis'), p.percorso);
+    assert.match(p.html, /<script type="module" src="\/js\/profilo\.js\?v=[0-9a-f]{10}" defer><\/script>/, p.percorso);
+    assert.ok(p.html.includes("localStorage.getItem('dovai-profilo')"), `${p.percorso}: manca l'avvio del profilo`);
+  }
+});
+
+test('profilo: senza PROFILO_ESEMPIO niente interruttore, striscia, profilo.js né «Guarda com\'è Premium»', () => {
+  for (const p of tutteLePagine({ ...ctx, profiloEsempio: false })) {
+    const testo = leggibile(p.html);
+    assert.ok(!p.html.includes('role="radiogroup"'), p.percorso);
+    assert.ok(!testo.includes(STRISCIA_PROFILO), p.percorso);
+    assert.ok(!p.html.includes('src="/js/profilo.js'), p.percorso);
+    assert.ok(!p.html.includes('dovai-profilo'), p.percorso);
+    assert.ok(!testo.includes("Guarda com'è Premium"), p.percorso);
+    assert.ok(!p.html.includes('profilo=premium'), p.percorso);
+  }
+});
+
+test('profilo: in Gratis i lucchetti ci sono ancora; le voci Premium sono nascoste e spente', () => {
+  for (const p of [home({ ...ctx, profiloEsempio: true }), bacino({ ...ctx, profiloEsempio: true }, 'puglia')]) {
+    const html = p.html;
+    assert.ok(html.includes('data-conta="premium-lucchetto"'), p.percorso);
+    assert.ok(leggibile(html).includes('Fino a 12 mesi con Premium'), p.percorso);
+    assert.ok(html.includes('Compra o aspetta?'), p.percorso);
+    // Weekend lungo in versione Premium: c'è, ma solo per il profilo Premium e spento senza JavaScript.
+    const lungo = html.match(/<label class="segmento se-premium"[^>]*>\s*<input [^>]*value="lungo"[^>]*>/)?.[0];
+    assert.ok(lungo, `${p.percorso}: manca Weekend lungo Premium`);
+    assert.match(lungo, /name="tipo"/);
+    assert.match(lungo, / disabled/);
+  }
+  assert.ok(!filtri({ profilo: false }).includes('se-premium'), 'senza profilo i filtri restano quelli di oggi');
+});
+
+test('profilo: «Guarda com\'è Premium, con i dati veri» sul riquadro Premium e su /premium/, contato', () => {
+  const link = /<a [^>]*href="\/\?profilo=premium"[^>]*data-conta="profilo-premium"[^>]*>Guarda com&#39;è Premium, con i dati veri<\/a>/;
+  assert.match(riquadroPremium({ profilo: true }), link);
+  assert.match(premium({ ...ctx, profiloEsempio: true }).html, link);
+  assert.match(home({ ...ctx, profiloEsempio: true }).html, link);
+  assert.ok(!riquadroPremium().includes('profilo=premium'));
+});
+
+test('profilo: la mappa degli import versiona ogni modulo del browser, prima di ogni script module', () => {
+  const html = home({ ...ctx, profiloEsempio: true }).html;
+  const mappa = html.match(/<script type="importmap">([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(mappa, 'manca la mappa degli import');
+  const { imports } = JSON.parse(mappa);
+  for (const f of ['esplora', 'profilo', 'profilo-logica', 'premium-dati', 'biglietto-html', 'logica', 'formati', 'html', 'conta', 'storico', 'storico-logica', 'storico-grafico']) {
+    assert.match(imports[`/js/${f}.js`] ?? '', new RegExp(`^/js/${f}\\.js\\?v=[0-9a-f]{10}$`), f);
+  }
+  assert.ok(html.indexOf('type="importmap"') < html.indexOf('<script type="module"'), 'la mappa deve venire prima');
+});
+
+test('biglietto in Premium: la riga del consiglio al posto del lucchetto; i voli della notte dicono «visto stanotte»', () => {
+  // Partenza il 12/12, oggi il 25/11: 2 settimane prima. Di solito sale da 1 settimana prima → si può aspettare.
+  const consigli = { 'BRI-BVA|Ryanair': { rise: 1, giorni: 40 } };
+  const html = biglietto(volo, { adesso, consigli });
+  assert.ok(html.includes('Puoi aspettare: di solito sale da circa 1 settimana prima'));
+  assert.ok(html.includes('<span class="etichetta-premium">Premium</span>'));
+  assert.ok(!html.includes('premium-lucchetto'), 'in Premium niente lucchetto sul biglietto');
+  const senzaDati = biglietto(volo, { adesso, consigli: {} });
+  assert.ok(!senzaDati.includes('premium-lucchetto') && !senzaDati.includes('Compra o aspetta?'), 'senza consiglio niente riga, niente lucchetto');
+  const notte = biglietto({ ...volo, visto: '2026-11-25', fonte: 'notte', tipo: 'lungo' }, { adesso, consigli });
+  assert.ok(notte.includes('visto stanotte'));
+  assert.ok(!notte.includes('visto alle'));
+  assert.ok(biglietto(volo, { adesso }).includes('data-conta="premium-lucchetto"'), 'in Gratis il lucchetto resta');
+});
+
+test('intestazione col profilo: l\'avvio mette data-profilo prima che la pagina si veda, con try/catch', () => {
+  const html = intestazione({ profilo: true });
+  for (const atteso of ["localStorage.getItem('dovai-profilo')", 'dataset.profilo', 'profilo=', 'try{']) assert.ok(html.includes(atteso), atteso);
+  assert.ok(html.indexOf('role="radiogroup"') > html.indexOf('<header'));
+  assert.ok(!intestazione().includes('radiogroup'));
+});
+
+test('profilo: in Premium il CSS nasconde i lucchetti dei biglietti e Weekend lungo spento, mentre i dati arrivano', () => {
+  const css = readFileSync(new URL('../../sito/statico/css/sito.css', import.meta.url), 'utf8');
+  assert.match(css, /html\[data-profilo="premium"\] \.premium-chiuso[^{]*\{[^}]*display: none/);
+  assert.match(css, /html\[data-profilo="premium"\] label\.segmento:has\(\.segmento__scelta\[value="lungo"\]:disabled\)[^{]*\{[^}]*visibility: hidden/);
+});
+
+test('profilo: il link del riquadro Premium cambia profilo sul posto; quello di /premium/ porta alla home', () => {
+  assert.match(riquadroPremium({ profilo: true }), /<a href="\/\?profilo=premium" data-profilo-scegli="premium" data-conta="profilo-premium">/);
+  const pag = premium({ ...ctx, profiloEsempio: true }).html;
+  assert.ok(pag.includes('href="/?profilo=premium"') && !pag.includes('data-profilo-scegli="premium" data-conta'));
+});
+
+test('profilo: la spiegazione del tipo ha anche quella del weekend lungo, come in «Come funziona»', () => {
+  assert.match(filtri({ profilo: true }), /id="f-tipo-spiega" data-lungo="Parti da giovedì, torni entro lunedì.">Parti venerdì dopo le 18:00 o sabato, torni domenica. Niente ferie.</);
+  assert.ok(!filtri().includes('data-lungo'));
+});
+
+test('profilo: le pagine con dati Premium lo dicono (esploratore), le altre no', () => {
+  const c = { ...ctx, profiloEsempio: true };
+  assert.ok(home(c).html.includes('class="esploratore"'));
+  for (const p of [premium(c), ...servizio(c), errore(c)]) assert.ok(!p.html.includes('class="esploratore"') && !p.html.includes('data-usa-premium'), p.percorso);
+});
+
+// ---------- Storico prezzi ----------
+
+const sezioneDi = (html, id) => html.match(new RegExp(`<section [^>]*id="${id}"[\\s\\S]*?<!-- /${id} -->`))?.[0];
+
+test('storico: H1, le tre sezioni e i testi di stato', () => {
+  const p = storico({ ...ctx, profiloEsempio: true });
+  assert.equal(p.percorso, '/storico/');
+  const testo = leggibile(p.html);
+  assert.ok(p.html.includes('<h1>Storico dei prezzi dei voli del weekend</h1>'));
+  for (const t of ['Quando comprare', 'Tracking volo singolo', 'Quando partire', 'Da dove parti', 'Dove vuoi andare', 'Andata', 'Ritorno', 'Data di partenza',
+    'Carico i prezzi…', 'Lo storico adesso non si carica. Riprova tra un minuto.', 'Lo storico di questo bacino parte stanotte.',
+    'Da questo aeroporto non seguiamo ancora nessuna tratta.']) {
+    assert.ok(testo.includes(t), `manca «${t}»`);
+  }
+  for (const id of ['quando-comprare', 'un-volo', 'quando-partire']) assert.ok(sezioneDi(p.html, id), `manca la sezione ${id}`);
+  assert.match(p.html, /<script type="module" src="\/js\/storico\.js\?v=[0-9a-f]{10}" defer><\/script>/);
+  assert.ok(p.html.includes('data-usa-premium'), 'profilo.js deve caricare i dati Premium');
+});
+
+test('storico: in Gratis «Quando comprare» ha solo il lucchetto, «Passa a Premium» e «Guarda com\'è Premium», nessun grafico', () => {
+  const p = storico({ ...ctx, profiloEsempio: true });
+  const sezione = sezioneDi(p.html, 'quando-comprare');
+  const gratis = sezione.match(/<div class="[^"]*se-gratis[\s\S]*?<!-- \/gratis -->/)?.[0];
+  assert.ok(gratis, 'manca la parte Gratis');
+  // L'unico disegno è l'icona del lucchetto: nessun grafico, né vero né d'esempio, e nessuna immagine.
+  assert.equal(gratis.replace(/<svg class="lucchetto__icona"[\s\S]*?<\/svg>/g, '').includes('<svg'), false);
+  assert.ok(!sezione.replace(/<svg class="lucchetto__icona"[\s\S]*?<\/svg>/g, '').includes('<svg'), 'nessun grafico preparato');
+  assert.ok(!/<img/.test(sezione));
+  assert.ok(sezione.includes('class="lucchetto"'), 'il lucchetto Premium nel titolo');
+  assert.match(gratis, /<a class="bottone bottone--kiwi[^"]*" href="\/premium\/" data-conta="premium-passa">Passa a Premium<\/a>/);
+  assert.match(gratis, /data-profilo-scegli="premium" data-conta="profilo-premium">Guarda com&#39;è Premium, con i dati veri<\/a>/);
+  assert.ok(leggibile(gratis).includes('Con Premium ti diciamo quando comprare.'));
+  // Senza profilo d'esempio: lucchetto e Passa a Premium, niente «Guarda com'è Premium».
+  const spento = sezioneDi(storico({ ...ctx, profiloEsempio: false }).html, 'quando-comprare');
+  assert.ok(spento.includes('data-conta="premium-passa"'));
+  assert.ok(!leggibile(spento).includes("Guarda com'è Premium"));
+});
+
+test('storico: un solo selettore Andata e ritorno | Andata | Ritorno, in alto; «Quando comprare» ha il riquadro info e quello della settimana', () => {
+  const p = storico({ ...ctx, profiloEsempio: true });
+  const radio = [...p.html.matchAll(/<input [^>]*name="dir"[^>]*>([^<]+)</g)];
+  assert.deepEqual(radio.map(m => m[0].match(/value="([^"]+)"/)?.[1]), ['ar', 'andata', 'ritorno']);
+  assert.deepEqual(radio.map(m => m[1]), ['Andata e ritorno', 'Andata', 'Ritorno']);
+  assert.match(radio[0][0], /checked/);
+  const sezione = sezioneDi(p.html, 'quando-comprare');
+  assert.ok(!/data-segmento|role="radiogroup"/.test(sezione), 'nessun secondo selettore dentro «Quando comprare»');
+  assert.match(sezione, /<details [^>]*data-comprare-info[^>]*>\s*<summary[^>]*>Come leggere il grafico<\/summary>/);
+  const pannello = sezione.match(/<[a-z]+ [^>]*data-comprare-settimana[^>]*>/)?.[0] ?? '';
+  assert.match(pannello, /aria-live="polite"/);
+  assert.ok(sezione.includes('data-comprare-grafico') && sezione.includes('data-comprare-consiglio'));
+});
+
+test('storico: «Un volo alla volta» si chiama «Tracking volo singolo»', () => {
+  const p = storico({ ...ctx, profiloEsempio: true });
+  assert.match(p.html, /<h2 id="t-volo">Tracking volo singolo<\/h2>/);
+  assert.ok(!p.html.includes('Un volo alla volta'));
+});
+
+test('storico: «Quando partire» dice i 3 mesi e il lucchetto dei 12 mesi', () => {
+  const sezione = leggibile(sezioneDi(storico({ ...ctx, profiloEsempio: true }).html, 'quando-partire'));
+  assert.ok(sezione.includes('Andata e ritorno con i prezzi di oggi, weekend per weekend, per i prossimi 3 mesi.'));
+  assert.ok(sezione.includes('Vuoi vedere fino a 12 mesi? È in Premium.'));
+});
+
+test('storico: nel menu e nel piede; il biglietto aperto porta allo storico della sua tratta', () => {
+  assert.match(intestazione({ percorso: '/storico/' }), /<a href="\/storico\/" aria-current="page">Storico prezzi<\/a>/);
+  assert.ok(piede().includes('<a href="/storico/">Storico prezzi</a>'));
+  assert.ok(biglietto(volo, { adesso }).includes('href="/storico/?da=BRI&amp;a=BVA"'));
+  assert.ok(leggibile(servizio(ctx)[0].html).includes('href="/storico/"'), 'Come funziona rimanda allo storico');
+  assert.ok(!servizio(ctx)[0].html.includes('Presto qui si vedrà'));
 });

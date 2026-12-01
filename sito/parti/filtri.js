@@ -2,6 +2,8 @@
 // In vista solo partenza, tipo e prezzo, perché i biglietti stiano nel primo schermo;
 // quando, quanto resti e dove stanno in «Altri filtri» (un <details>, va anche senza JavaScript).
 // Weekend lungo e i mesi dopo quelli coi dati stanno dietro il lucchetto Premium.
+// Con `profilo` (Premium d'esempio) ci sono anche le loro versioni aperte, nascoste in Gratis dal CSS (se-premium)
+// e spente (disabled) finché esplora.js non le accende: così senza JavaScript il modulo manda solo quello di oggi.
 import { h, grezzo, lucchetto } from '../statico/js/html.js';
 import { mesiDeiVoli } from '../statico/js/logica.js';
 import { BACINI, AEROPORTI_NOMI, PREZZO_MIN, PREZZO_MAX, PREZZO_INIZIALE } from '../config.js';
@@ -29,8 +31,17 @@ function aeroporti(bacino) {
       ${gruppi}`;
 }
 
-// opzioni: bacino (slug della pagina), mesi (['2026-11', …] da mesiDeiVoli), riepilogo (riga «42 voli da …»)
-export function filtri({ bacino, mesi = [], riepilogo = '' } = {}) {
+// La spiegazione quando si sceglie «Weekend lungo» (la mette esplora.js): la stessa definizione di «Come funziona».
+const SPIEGA_LUNGO = 'Parti da giovedì, torni entro lunedì.';
+
+// Il segmento «Weekend lungo» aperto e la sua etichetta, nel profilo Premium d'esempio.
+const SEGMENTI_PREMIUM = h`<label class="segmento se-premium"><input class="segmento__scelta" type="radio" name="tipo" value="weekend" checked disabled data-conta="filtro">Weekend</label>
+      <label class="segmento se-premium"><input class="segmento__scelta" type="radio" name="tipo" value="lungo" disabled data-conta="filtro">Weekend lungo <span class="etichetta-premium">Premium</span></label>`;
+
+// opzioni: bacino (slug della pagina), mesi (['2026-11', …] da mesiDeiVoli), riepilogo (riga «42 voli da …»),
+// profilo (PROFILO_ESEMPIO: le voci Premium, nascoste in Gratis)
+export function filtri({ bacino, mesi = [], riepilogo = '', profilo = false } = {}) {
+  const gratis = profilo ? ' se-gratis' : '';
   const pagina = bacino ? `/${bacino}/` : '/';
   const voci = mesi.filter(m => MESE.test(m)).map(voceMese).map(m => grezzo(h`<option value="${m.valore}">${m.nome}</option>`));
   return h`<form class="filtri" method="get" action="${pagina}" role="search" aria-label="Filtri dei voli">
@@ -43,10 +54,10 @@ export function filtri({ bacino, mesi = [], riepilogo = '' } = {}) {
   <div class="filtri__campo filtri__campo--tipo">
     <span class="filtri__etichetta" id="f-tipo">Tipo di weekend</span>
     <div class="segmenti" role="group" aria-labelledby="f-tipo" aria-describedby="f-tipo-spiega">
-      <span class="segmento segmento--attivo" aria-current="true">Weekend</span>
-      <a class="segmento" href="/premium/" data-conta="premium-lucchetto">${grezzo(lucchetto('Weekend lungo', { nascosto: ' (solo Premium)' }))}</a>
+      <span class="segmento segmento--attivo${gratis}" aria-current="true">Weekend</span>
+      <a class="segmento${gratis}" href="/premium/" data-conta="premium-lucchetto">${grezzo(lucchetto('Weekend lungo', { nascosto: ' (solo Premium)' }))}</a>${grezzo(profilo ? '\n      ' + SEGMENTI_PREMIUM : '')}
     </div>
-    <p class="filtri__spiega" id="f-tipo-spiega">Parti venerdì dopo le 18:00 o sabato, torni domenica. Niente ferie.</p>
+    <p class="filtri__spiega" id="f-tipo-spiega"${grezzo(profilo ? h` data-lungo="${SPIEGA_LUNGO}"` : '')}>Parti venerdì dopo le 18:00 o sabato, torni domenica. Niente ferie.</p>
   </div>
   <div class="filtri__campo filtri__campo--prezzo">
     <label for="f-max">Fino a <output id="f-max-valore" for="f-max">${PREZZO_INIZIALE}</output> € a/r</label>
@@ -63,7 +74,7 @@ export function filtri({ bacino, mesi = [], riepilogo = '' } = {}) {
           <option value="tre" selected>I prossimi 3 mesi</option>
           ${voci}
         </select>
-        <a class="filtri__premium" href="/premium/" data-conta="premium-lucchetto">${grezzo(lucchetto('Fino a 12 mesi con Premium'))}</a>
+        <a class="filtri__premium${gratis}" href="/premium/" data-conta="premium-lucchetto">${grezzo(lucchetto('Fino a 12 mesi con Premium'))}</a>
       </div>
       <div class="filtri__campo">
         <label for="f-resta">Quanto resti</label>

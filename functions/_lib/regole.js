@@ -5,11 +5,12 @@ export const EVENTI = Object.freeze([
   'ingresso', 'pagina',
   'premium-passa', 'premium-lucchetto', 'premium-menu', 'premium-mensile', 'premium-annuale', 'premium-avvisami',
   'kiwi', 'compagnia', 'canale', 'email', 'filtro',
+  'profilo-premium', 'profilo-gratis',
 ]);
 
 // Le pagine scritte da sito/build.js (un test controlla che non ne manchi nessuna).
 export const PERCORSI = Object.freeze([
-  '/', '/puglia/', '/milano-bergamo/', '/roma/', '/premium/',
+  '/', '/puglia/', '/milano-bergamo/', '/roma/', '/premium/', '/storico/',
   '/come-funziona/', '/domande/', '/privacy/', '/note-legali/', '/404.html',
 ]);
 

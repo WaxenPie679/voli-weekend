@@ -1,7 +1,7 @@
 // Le pagine di servizio: come funziona, domande, privacy, note legali (SERVIZIO.md e PRIVACY.md).
 // Si dice solo ciò che c'è: la commissione di Kiwi solo col codice affiliato, il resto «in arrivo».
 import { h, grezzo } from '../statico/js/html.js';
-import { EMAIL, KIWI_AFFILIATO } from '../config.js';
+import { EMAIL, KIWI_AFFILIATO, PROFILO_ESEMPIO } from '../config.js';
 import { testoTitolare } from '../titolare.js';
 import { documento, apertura } from './comune.js';
 
@@ -22,7 +22,7 @@ function comeFunziona({ affiliato }) {
     sezione('Cosa trovi qui', h`<p>Voli andata e ritorno per il weekend da Bari, Brindisi, Milano, Bergamo e Roma. <strong>Weekend</strong>: parti venerdì dopo le 18:00 o sabato, torni domenica. <strong>Weekend lungo</strong>: parti da giovedì, torni entro lunedì; arriverà con Premium.</p>`),
     sezione('Da dove vengono i prezzi', h`<p>Controlliamo i prezzi ogni giorno sui siti delle compagnie aeree. Accanto a ogni prezzo scriviamo l'ora in cui l'abbiamo visto: <strong>visto alle 9:30</strong>. Dopo quell'ora il prezzo può cambiare, perché lo decide la compagnia.</p>`),
     sezione('Cosa è incluso nel prezzo', h`<p>Andata e ritorno per una persona, <strong>solo zaino</strong>. Se il bagaglio è incluso lo scriviamo. Non aggiungiamo niente di nostro.</p>`),
-    sezione('Lo storico', h`<p>Ogni giorno segniamo il prezzo di ogni tratta e lo teniamo. Presto qui si vedrà come si muove nel tempo e quale weekend costa meno.</p>`),
+    sezione('Lo storico', h`<p>Ogni giorno segniamo il prezzo di ogni tratta e lo teniamo. Nello <a href="/storico/">storico dei prezzi</a> vedi come si muove nel tempo e quale weekend costa meno.</p>`),
     sezione(affiliato ? 'Come restiamo gratis' : 'Kiwi e la compagnia', gratis),
     sezione('Cosa non facciamo', h`<p>Non vendiamo biglietti: prenoti sul sito della compagnia o del partner. Non usiamo cookie per seguirti e non vendiamo la tua email a nessuno.</p>`),
     sezione('Chi siamo', h`<p>DoVai è un progetto italiano nato da chi parte nel weekend e si era stancato di controllare i prezzi ogni sera. Per qualsiasi cosa: <strong>${mail}</strong>.</p><p>Il team di DoVai</p>`),
@@ -147,7 +147,7 @@ function noteLegali({ affiliato, titolare }) {
   };
 }
 
-export function pagine({ affiliato = KIWI_AFFILIATO, titolare } = {}) {
+export function pagine({ affiliato = KIWI_AFFILIATO, titolare, profiloEsempio = PROFILO_ESEMPIO } = {}) {
   const opzioni = { affiliato, titolare };
   return [comeFunziona(opzioni), domande(opzioni), privacy(opzioni), noteLegali(opzioni)].map(p => ({
     percorso: p.percorso,
@@ -160,6 +160,7 @@ export function pagine({ affiliato = KIWI_AFFILIATO, titolare } = {}) {
       corpo: p.corpo,
       affiliato,
       extra: p.extra ?? '',
+      profilo: profiloEsempio,
     }),
   }));
 }

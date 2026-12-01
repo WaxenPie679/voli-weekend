@@ -6,7 +6,7 @@ import { filtri, mesiDeiVoli } from '../parti/filtri.js';
 import { riquadroCanale } from '../parti/riquadri.js';
 import { striscia } from '../parti/striscia.js';
 import { delGiorno } from '../parti/del-giorno.js';
-import { BACINI, KIWI_AFFILIATO, PREZZO_INIZIALE } from '../config.js';
+import { BACINI, KIWI_AFFILIATO, PREZZO_INIZIALE, PROFILO_ESEMPIO } from '../config.js';
 import { documento, apertura, voliIniziali, riepilogo, elencoBiglietti, elencoMete, SCRIPT_ESPLORA, SCRIPT_AEREO } from './comune.js';
 
 const CANALE_DOPO = 3;
@@ -76,7 +76,7 @@ function inFondo(t, stato, slug) {
 </section>`;
 }
 
-export function pagina({ voli, bacini, adesso, affiliato = KIWI_AFFILIATO }, slug) {
+export function pagina({ voli, bacini, adesso, affiliato = KIWI_AFFILIATO, profiloEsempio = PROFILO_ESEMPIO }, slug) {
   const t = TESTI[slug];
   const config = BACINI.find(b => b.slug === slug);
   if (!t || !config) throw new Error(`Bacino sconosciuto: ${slug}`);
@@ -102,6 +102,7 @@ export function pagina({ voli, bacini, adesso, affiliato = KIWI_AFFILIATO }, slu
         indicizza: false,
         corpo,
         affiliato,
+        profilo: profiloEsempio,
       }),
     };
   }
@@ -119,7 +120,7 @@ ${grezzo(striscia(suoi))}
 <section class="sezione sezione--voli" aria-labelledby="titolo-voli">
   <div class="contenitore">
     <h2 class="nascosto" id="titolo-voli">I voli</h2>
-    ${grezzo(filtri({ bacino: slug, mesi: mesiDeiVoli(suoi), riepilogo: riepilogo(iniziali.length, `da ${config.nome}`) }))}
+    ${grezzo(filtri({ bacino: slug, mesi: mesiDeiVoli(suoi), riepilogo: riepilogo(iniziali.length, `da ${config.nome}`), profilo: profiloEsempio }))}
     ${grezzo(lista)}
   </div>
 </section>
@@ -136,6 +137,7 @@ ${grezzo(stato.mete.length ? inFondo(t, stato, slug) : '')}`;
       affiliato,
       extra: SCRIPT_AEREO + SCRIPT_ESPLORA,
       aereo: true,
+      profilo: profiloEsempio,
     }),
   };
 }
