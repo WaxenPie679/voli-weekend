@@ -146,7 +146,8 @@ export function trattaStorico(f) {
           curva: a.curve ?? [], rise: a.rise ?? null,
           motivo: a.motivo ?? null,
           voli: a.flights ?? [],
-          relativa: righeValide(a.relativa),
+          // Senza il campo (file di prima della raccolta nuova) resta null: la pagina dice che il grafico arriva stanotte. [] è una curva vuota.
+          relativa: Array.isArray(a.relativa) ? righeValide(a.relativa) : null,
           consiglioRelativo: consiglio(a, a.riseRelativa, a.motivoRelativa),
         },
       ]),

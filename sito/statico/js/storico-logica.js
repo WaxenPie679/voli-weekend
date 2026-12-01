@@ -38,6 +38,8 @@ export function rigaStato(bacino, adesso) {
 // mai un numero inventato, il conto dei giorni mancanti solo quando mancano davvero dei giorni.
 export function testoQuandoComprare(compagnia, giorni) {
   const { rise = null, motivo = null } = compagnia ?? {};
+  // Una salita nella settimana stessa della partenza (rise 0) non è «da circa 0 settimane»: vale come nessuna salita prima.
+  if (rise != null && rise < 1) return 'Di solito non sale prima della partenza.';
   if (rise != null) return `Di solito il prezzo sale da circa ${plurale(rise, 'settimana', 'settimane')} prima della partenza: conviene comprare prima.`;
   if (motivo === 'pochi-giorni' || (motivo == null && giorni < GIORNI_PER_CONSIGLIO)) {
     const n = Math.max(1, GIORNI_PER_CONSIGLIO - giorni);
@@ -286,6 +288,8 @@ export function scalaPercento(righe) {
 export function testoQuandoComprareRelativo(consiglio) {
   const { rise = null, motivo = null, settimaneUtili } = consiglio ?? {};
   if (!consiglio || !Number.isFinite(settimaneUtili)) return 'Il grafico arriva con la raccolta di stanotte.';
+  // Una salita nella settimana stessa della partenza (rise 0) non è «da circa 0 settimane»: vale come nessuna salita prima.
+  if (rise != null && rise < 1) return 'Di solito non sale prima della partenza.';
   if (rise != null) return `Di solito il prezzo sale da circa ${plurale(rise, 'settimana', 'settimane')} prima della partenza: conviene comprare prima.`;
   if (settimaneUtili < 8) return `Il consiglio arriva tra circa ${plurale(8 - settimaneUtili, 'settimana', 'settimane')}.`;
   if (motivo === 'minimo-ora') return 'Di solito non sale prima della partenza.';
@@ -340,8 +344,8 @@ export function testiInfo(unita) {
 // Quali segmenti si possono scegliere: i file della tratta (andata: casa→meta, ritorno: meta→casa) o null.
 export function segmenti({ andata, ritorno }) {
   const rel = andata?.andataRitorno?.relativa;
-  // Il segmento c'è se il campo c'è: con righe visibili si disegna, senza il riquadro dice che ancora non ce ne sono.
-  const ar = Array.isArray(rel);
+  // Andata e ritorno c'è solo con almeno una settimana di weekend: senza, la pagina si apre su Andata (o Ritorno).
+  const ar = Array.isArray(rel) && rel.length > 0;
   return { ar, andata: !!andata, ritorno: !!ritorno };
 }
 

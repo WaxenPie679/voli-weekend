@@ -223,11 +223,19 @@ test('trattaStorico: porta relativa e consiglioRelativo', () => {
   assert.deepEqual(t.andataRitorno, { relativa: [[0, 0, 0, 0, 4]], rise: null, motivo: 'minimo-ora', settimaneUtili: 2 });
 });
 
-test('trattaStorico: senza i campi nuovi → relativa [], consiglioRelativo null, andataRitorno null', () => {
+test('trattaStorico: senza i campi nuovi → relativa null (manca), consiglioRelativo null, andataRitorno null', () => {
   const t = trattaStorico(leggi('summary/BRI-STN.json'));
-  assert.deepEqual(t.compagnie.ryanair.relativa, []);
+  assert.equal(t.compagnie.ryanair.relativa, null);
   assert.equal(t.compagnie.ryanair.consiglioRelativo, null);
   assert.equal(t.andataRitorno, null);
+});
+
+test('trattaStorico: relativa [] nel file resta [] (curva vuota), senza il campo è null', () => {
+  const f = conRelativa();
+  f.airlines.ryanair.relativa = [];
+  assert.deepEqual(trattaStorico(f).compagnie.ryanair.relativa, []);
+  delete f.airlines.ryanair.relativa;
+  assert.equal(trattaStorico(f).compagnie.ryanair.relativa, null);
 });
 
 test('trattaStorico: righe relativa malformate saltate', () => {
@@ -245,7 +253,7 @@ test('trattaStorico: andataRitorno non oggetto o relativa non lista → mancante
   f.airlines.ryanair.relativa = 'no';
   f.airlines.ryanair.settimaneUtili = 'x';
   const c = trattaStorico(f).compagnie.ryanair;
-  assert.deepEqual(c.relativa, []);
+  assert.equal(c.relativa, null);
   assert.equal(c.consiglioRelativo, null);
 });
 

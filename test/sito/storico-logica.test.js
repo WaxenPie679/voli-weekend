@@ -233,6 +233,8 @@ test('testoQuandoComprareRelativo', () => {
   assert.equal(testoQuandoComprareRelativo({ rise: 4, motivo: null, settimaneUtili: 9 }), 'Di solito il prezzo sale da circa 4 settimane prima della partenza: conviene comprare prima.');
   assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'poche-settimane', settimaneUtili: 5 }), 'Il consiglio arriva tra circa 3 settimane.');
   assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'poche-settimane', settimaneUtili: 7 }), 'Il consiglio arriva tra circa 1 settimana.');
+  // Una salita nella settimana stessa della partenza (rise 0) non è «da circa 0 settimane».
+  assert.equal(testoQuandoComprareRelativo({ rise: 0, motivo: null, settimaneUtili: 9 }), 'Di solito non sale prima della partenza.');
   assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'minimo-ora', settimaneUtili: 9 }), 'Di solito non sale prima della partenza.');
   assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'altro', settimaneUtili: 9 }), 'Nessuna salita chiara finora.');
 });
@@ -307,7 +309,11 @@ test('segmenti e segmentoIniziale', () => {
   assert.deepEqual(s2, { ar: true, andata: true, ritorno: true });
   assert.equal(segmentoIniziale(false, s2), 'ar');
   assert.equal(segmentoIniziale(true, s2), 'ritorno');
-  assert.equal(segmenti({ andata: { andataRitorno: { relativa: [] } }, ritorno: null }).ar, true);
+  // Senza nemmeno un weekend visibile Andata e ritorno è spento: la pagina si apre su Andata (o Ritorno con ?dir=ritorno).
+  const vuoto = segmenti({ andata: { andataRitorno: { relativa: [] } }, ritorno: rit });
+  assert.deepEqual(vuoto, { ar: false, andata: true, ritorno: true });
+  assert.equal(segmentoIniziale(false, vuoto), 'andata');
+  assert.equal(segmentoIniziale(true, vuoto), 'ritorno');
   assert.equal(segmenti({ andata: {}, ritorno: null }).ar, false);
 });
 
