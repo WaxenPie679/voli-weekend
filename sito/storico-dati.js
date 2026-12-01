@@ -33,12 +33,17 @@ async function aGruppi(elementi, fai) {
   return esiti;
 }
 
+// Una riga dell'indice serve solo con due codici IATA: diventano percorsi di file e URL.
+const IATA = /^[A-Z]{3}$/;
+const rigaValida = t => IATA.test(t?.from) && IATA.test(t?.to);
+const righe = index => (Array.isArray(index?.routes) ? index.routes.filter(rigaValida) : []);
+
 async function scaricaRamo(ramo, aeroporti, cartella) {
   const dove = file => (cartella ? join(cartella, ramo, file) : `${RIEPILOGO_URL}${ramo}/${file}`);
   const index = await leggi(dove('index.json'), Boolean(cartella));
   if (!Array.isArray(index?.routes)) return null;
   // Le tratte con un aeroporto del bacino a un capo o all'altro: serve anche la direzione del ritorno.
-  const chiavi = [...new Set(index.routes.filter(r => aeroporti.includes(r.from) || aeroporti.includes(r.to)).map(r => `${r.from}-${r.to}`))];
+  const chiavi = [...new Set(righe(index).filter(r => aeroporti.includes(r.from) || aeroporti.includes(r.to)).map(r => `${r.from}-${r.to}`))];
   const file = await aGruppi(chiavi, k => leggi(dove(`${k}.json`), Boolean(cartella)));
   return { index, tratte: Object.fromEntries(chiavi.map((k, i) => [k, file[i]])) };
 }
@@ -76,12 +81,13 @@ const NON_PRONTO = { pronto: false, giorni: null, primoGiorno: null, ultimoGiorn
 function trattePer(bacino, riepiloghi, uniche) {
   const tratte = new Map();
   for (const r of bacino.riepiloghi) {
-    for (const t of riepiloghi[r].index.routes) {
+    for (const t of righe(riepiloghi[r].index)) {
       const k = `${t.from}-${t.to}`;
       if (!(bacino.aeroporti.includes(t.from) || bacino.aeroporti.includes(t.to)) || !uniche.has(k)) continue;
+      const compagnie = Array.isArray(t.airlines) ? t.airlines : [];
       const prima = tratte.get(k);
-      if (prima) prima.compagnie = [...new Set([...prima.compagnie, ...t.airlines])].sort();
-      else tratte.set(k, { o: t.from, d: t.to, citta: t.city, paese: t.country, compagnie: [...t.airlines] });
+      if (prima) prima.compagnie = [...new Set([...prima.compagnie, ...compagnie])].sort();
+      else tratte.set(k, { o: t.from, d: t.to, citta: typeof t.city === 'string' ? t.city : '', paese: t.country ?? '', compagnie: [...compagnie] });
     }
   }
   return [...tratte.values()].sort((a, b) => a.o.localeCompare(b.o) || a.citta.localeCompare(b.citta) || a.d.localeCompare(b.d));

@@ -142,3 +142,23 @@ test('la stessa tratta in due rami: vince quella con più giorni raccolti', () =
   assert.equal(i.bacini.find(b => b.slug === 'roma').tratte[0].citta, 'Bari');
   assert.ok(i.bacini.find(b => b.slug === 'puglia').tratte.some(t => t.o === 'FCO' && t.citta === 'Roma'));
 });
+
+test('una tratta malformata nell\'indice si salta, senza fermare nulla', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, cpSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const r = riepiloghi();
+  const buona = r.summary.index.routes.find(t => t.from === 'BRI');
+  delete buona.city;
+  delete buona.airlines;
+  r.summary.index.routes.push(null, { from: 'BRI', to: '../x', city: 3, airlines: 'ryanair' }, { to: 'BRI' });
+  const puglia = indiceStorico(r).bacini.find(b => b.slug === 'puglia');
+  assert.deepEqual(puglia.tratte.find(t => t.o === 'BRI'), { o: 'BRI', d: 'STN', citta: '', paese: 'Regno Unito', compagnie: [] });
+  assert.equal(puglia.tratte.length, 2);
+  const dir = mkdtempSync(join(tmpdir(), 'dovai-storico-'));
+  cpSync(CARTELLA, dir, { recursive: true });
+  writeFileSync(join(dir, 'summary/index.json'), JSON.stringify(r.summary.index));
+  mkdirSync(join(dir, 'x'));
+  const letti = await scaricaStorico({ cartella: dir });
+  assert.deepEqual(Object.keys(letti.riepiloghi.summary.tratte).sort(), ['BRI-STN', 'STN-BRI']);
+});
