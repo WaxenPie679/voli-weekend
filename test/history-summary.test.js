@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DateTime } from 'luxon';
-import { quantile, reliability, risePoint, riseReason, buildSummary, writeSummary } from '../src/history/summary.js';
+import { quantile, reliability, risePoint, riseReason, relativeCurve, relativeAdvice, buildSummary, writeSummary } from '../src/history/summary.js';
 import { encodeCsv } from '../src/history/store.js';
 
 const row = (airline, origin, dest, date, state, price = null) => ({ airline, origin, dest, date, state, price });
@@ -259,4 +259,64 @@ test('buildSummary: motivo accanto a rise per ogni compagnia', () => {
   const a = buildSummary(days, routes, opts).files.get('BDS-TRN').airlines.ryanair;
   assert.equal(a.rise, null);
   assert.equal(a.motivo, 'pochi-giorni');
+});
+
+// ---- curva relativa per volo ----
+
+test('relativeCurve: ogni volo confrontato con la sua settimana di partenza', () => {
+  const units = [
+    new Map([[0, [100]], [2, [80, 80]]]),
+    new Map([[0, [50]], [2, [60]]]),
+    new Map([[0, [200]], [2, [100]]]),
+  ];
+  const rows = relativeCurve(units);
+  assert.deepEqual(rows.find((r) => r[0] === 2), [2, -0.2, -0.35, 0, 3]);
+  assert.deepEqual(rows.find((r) => r[0] === 0), [0, 0, 0, 0, 3]);
+});
+
+test('relativeCurve: un volo senza settimana 0 non conta', () => {
+  const rows = relativeCurve([new Map([[3, [70]]])]);
+  assert.deepEqual(rows, []);
+});
+
+// 15 notti consecutive (16-30 nov) di 3 voli BRI->STN; il prezzo dipende dai giorni alla partenza d
+const relRows = (priceOf, dates = ['2026-11-28', '2026-11-29', '2026-11-30']) => {
+  const days = [];
+  for (let i = 0; i < 15; i++) {
+    const day = DateTime.fromISO('2026-11-16', { zone: 'utc' }).plus({ days: i }).toISODate();
+    const rows = [];
+    for (const date of dates) {
+      const d = Math.round((Date.parse(date) - Date.parse(day)) / 86400000);
+      if (d >= 0) rows.push(row('ryanair', 'BRI', 'STN', date, 'prezzo', priceOf(d)));
+    }
+    days.push({ day, rows });
+  }
+  return days;
+};
+
+test('buildSummary: relativa per compagnia, solo dai voli visti fino alla partenza', () => {
+  const days = relRows((d) => 80 - 10 * Math.floor(d / 7)); // più lontano = più economico
+  const a = buildSummary(days, {}, opts).files.get('BRI-STN').airlines.ryanair;
+  const w1 = a.relativa.find((r) => r[0] === 1);
+  assert.equal(w1[4], 3);
+  assert.ok(w1[1] < 0);
+  assert.deepEqual(a.relativa.find((r) => r[0] === 0), [0, 0, 0, 0, 3]);
+  // curve: valore ricavato dal codice precedente, non deve cambiare
+  assert.deepEqual(a.curve, [[0, 80, 80, 80, 21], [1, 70, 70, 70, 20], [2, 60, 60, 60, 1]]);
+  assert.equal(a.rise, null);
+  assert.equal(a.motivo, 'pochi-giorni');
+  assert.ok('riseRelativa' in a && 'motivoRelativa' in a);
+  assert.equal(a.settimaneUtili, 0);
+});
+
+test('buildSummary: voli oltre 52 settimane non entrano nella relativa', () => {
+  const days = [{ day: '2026-11-12', rows: [row('ryanair', 'BDS', 'TRN', '2027-12-01', 'prezzo', 30)] }];
+  const a = buildSummary(days, routes, opts).files.get('BDS-TRN').airlines.ryanair;
+  assert.deepEqual(a.curve, [[52, 30, 30, 30, 1]]); // l'istogramma esistente lo accorpa alla 52
+  assert.deepEqual(a.relativa, []);
+});
+
+test('relativeAdvice: con meno di 8 settimane utili → motivo poche-settimane e settimaneUtili', () => {
+  const rows = [0, 1, 2].map((w) => [w, 0, 0, 0, 6]);
+  assert.deepEqual(relativeAdvice(rows), { rise: null, motivo: 'poche-settimane', settimaneUtili: 3 });
 });

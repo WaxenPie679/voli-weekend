@@ -82,6 +82,50 @@ export function riseReason(curve, rel) {
   return risePoint(curve, rel) === null ? 'nessuna-salita' : null;
 }
 
+const round3 = (x) => Math.round(x * 1000) / 1000;
+
+const median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/**
+ * Curva relativa: ogni unità (un volo) è confrontata con il proprio prezzo della settimana 0.
+ * @param {Iterable<Map<number, number[]>>} units per unità: settimana → prezzi visti in quella settimana
+ * @returns {CurveRow[]} [settimana, mediana, p25, p75, n] delle variazioni prezzo(w)/prezzo(0) − 1
+ */
+export function relativeCurve(units) {
+  const byWeek = new Map(); // settimana -> Map(variazione -> conteggio)
+  for (const u of units) {
+    const ref = u.get(0)?.length ? median(u.get(0)) : null;
+    if (!ref) continue; // senza settimana 0 (o con riferimento nullo) l'unità non conta
+    for (const [w, prices] of u) {
+      if (!prices.length) continue;
+      const v = round3(median(prices) / ref - 1) + 0; // + 0: niente -0
+      let h = byWeek.get(w);
+      if (!h) byWeek.set(w, (h = new Map()));
+      h.set(v, (h.get(v) ?? 0) + 1);
+    }
+  }
+  return [...byWeek.keys()].sort((a, b) => a - b).map((w) => {
+    const h = byWeek.get(w);
+    let n = 0;
+    for (const c of h.values()) n += c;
+    return [w, quantile(h, 0.5) + 0, quantile(h, 0.25) + 0, quantile(h, 0.75) + 0, n];
+  });
+}
+
+/** Consiglio dalla curva relativa: stesse regole di risePoint/riseReason su [w, 1+m, 1+p25, 1+p75, n]. */
+export function relativeAdvice(rows) {
+  const abs = rows.map(([w, m, a, b, n]) => [w, 1 + m, 1 + a, 1 + b, n]);
+  return {
+    rise: risePoint(abs, 'crescita'),
+    motivo: riseReason(abs, 'crescita'),
+    settimaneUtili: rows.filter((r) => r[4] >= MIN_POINTS_WEEK).length,
+  };
+}
+
 /** Giorni dall'epoca per una data AAAA-MM-GG (con cache: poche date distinte). */
 function dayNumberFactory() {
   const cache = new Map();
@@ -107,6 +151,7 @@ export function buildSummary(days, routes, { generatedAt, home = ['BRI', 'BDS'] 
   const state = new Map(); // obsKey -> Obs, aggiornato giorno per giorno
   const hists = new Map(); // tratta -> compagnia -> settimana -> Map(prezzo -> conteggio)
   const flights = new Map(); // tratta -> compagnia -> Map(data -> {cambi: [[giorno, stato, prezzo]], orario})
+  const units = new Map(); // tratta -> compagnia -> data -> settimana -> prezzi visti (solo prezzi, per la relativa)
   const airlinesOf = new Map(); // tratta -> Set compagnie
 
   for (const { day, rows } of sorted) {
@@ -139,6 +184,18 @@ export function buildSummary(days, routes, { generatedAt, home = ['BRI', 'BDS'] 
       let h = byWeek.get(week);
       if (!h) byWeek.set(week, (h = new Map()));
       h.set(r.price, (h.get(r.price) ?? 0) + 1);
+      const rawWeek = Math.floor((dayNum(r.date) - g) / 7);
+      if (rawWeek <= MAX_WEEK) { // oltre 52 settimane la relativa scarta, non accorpa
+        let ua = units.get(rk);
+        if (!ua) units.set(rk, (ua = new Map()));
+        let ud = ua.get(r.airline);
+        if (!ud) ua.set(r.airline, (ud = new Map()));
+        let uw = ud.get(r.date);
+        if (!uw) ud.set(r.date, (uw = new Map()));
+        let ps = uw.get(rawWeek);
+        if (!ps) uw.set(rawWeek, (ps = []));
+        ps.push(r.price);
+      }
     }
   }
 
@@ -179,7 +236,12 @@ export function buildSummary(days, routes, { generatedAt, home = ['BRI', 'BDS'] 
         .filter(([date]) => date >= cutoff)
         .sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))
         .map(([date, v]) => [date, v.cambi, v.orario]);
-      perAirline[a] = { curve, rise: risePoint(curve, rel), motivo: riseReason(curve, rel), flights: fl };
+      const relativa = relativeCurve(units.get(rk)?.get(a)?.values() ?? []);
+      const adv = relativeAdvice(relativa);
+      perAirline[a] = {
+        curve, rise: risePoint(curve, rel), motivo: riseReason(curve, rel), flights: fl,
+        relativa, riseRelativa: adv.rise, motivoRelativa: adv.motivo, settimaneUtili: adv.settimaneUtili,
+      };
     }
     indexRoutes.push({ from, to, city, country, airlines });
     files.set(rk, { from, to, city, country, lastDay, daysCollected, reliability: rel, airlines: perAirline });
