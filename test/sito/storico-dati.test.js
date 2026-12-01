@@ -162,3 +162,41 @@ test('una tratta malformata nell\'indice si salta, senza fermare nulla', async (
   const letti = await scaricaStorico({ cartella: dir });
   assert.deepEqual(Object.keys(letti.riepiloghi.summary.tratte).sort(), ['BRI-STN', 'STN-BRI']);
 });
+
+// ---------- File malformati: non fermano la build ----------
+
+test('un file di tratta con una compagnia null non fa cadere trattaStorico né consigliPremium', () => {
+  const r = riepiloghi();
+  const rotto = structuredClone(r.summary.tratte['BRI-STN']);
+  rotto.airlines = { ryanair: null, wizz: { curve: [], rise: 3, motivo: null, flights: [] } };
+  r.summary.tratte['BRI-STN'] = rotto;
+  assert.deepEqual(Object.keys(trattaStorico(rotto).compagnie), ['wizz']);
+  const c = consigliPremium(r);
+  assert.equal(c['BRI-STN|Ryanair'], undefined);
+  assert.equal(c['BRI-STN|Wizz Air'].rise, 3);
+});
+
+test('tratteUniche scarta i file con airlines non oggetto (null, lista, testo)', () => {
+  for (const airlines of [null, [], 'x', 5]) {
+    const r = riepiloghi();
+    r.summary.tratte['BRI-STN'] = { ...r.summary.tratte['BRI-STN'], airlines };
+    assert.ok(!tratteUniche(r).has('BRI-STN'), JSON.stringify(airlines));
+    assert.ok(tratteUniche(r).has('STN-BRI'));
+  }
+});
+
+test('voliPremium con entries che non è una lista dà nessun volo, senza errori', () => {
+  for (const entries of [{ a: 1 }, 'x', null, 7]) {
+    assert.deepEqual(voliPremium({ 'premium.json': { ...premium, entries } }, { adesso: ADESSO, voliOrari: [] }), []);
+  }
+});
+
+test('voliPremium tiene solo gli aeroporti di partenza noti: LIN resta fuori', () => {
+  const f = structuredClone(premium);
+  f.entries.push({ ...structuredClone(f.entries[0]), origin: 'LIN' });
+  f.entries.push(null);
+  const voli = voliPremium({ 'premium.json': f }, { adesso: ADESSO, voliOrari: [] });
+  assert.ok(voli.length >= 1);
+  assert.ok(voli.every(v => v.o !== 'LIN'));
+  assert.equal(voli.length, voliPremium({ 'premium.json': premium }, { adesso: ADESSO, voliOrari: [] }).length);
+});

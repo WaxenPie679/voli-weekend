@@ -94,6 +94,10 @@ async function prova(tipo) {
       controlla(pagina.url().includes('tipo=lungo') && pagina.url().includes('profilo=premium'), `indirizzo con tipo=lungo e profilo=premium (${pagina.url()})`);
       const mesi = await pagina.locator('#f-mese option').count();
       controlla(mesi > 4 && mesi <= 13, `mesi fino a 12 (${mesi - 1} mesi)`);
+      const testiMesi = await pagina.locator('#f-mese option').allTextContents();
+      const conMarca = testiMesi.filter(t => t.endsWith(' · Premium')).length;
+      controlla(conMarca > 0 && conMarca === await pagina.locator('#f-mese option[data-premium]').count(), `i mesi aggiunti da Premium hanno l'etichetta (${conMarca})`);
+      controlla(testiMesi.slice(1, 4).every(t => !t.includes('Premium')), 'i primi tre mesi, gratis, non l\'hanno');
       controlla(await pagina.locator('.biglietti .biglietto__visto', { hasText: /visto (stanotte|il )/ }).count() > 0, 'i voli notturni dicono «visto stanotte» o «visto il …»');
 
       // 2 · Di nuovo Gratis: lucchetti, niente weekend lunghi, il cambio si conta una volta; l'apertura no.

@@ -245,7 +245,7 @@ async function avvia() {
     const presenti = new Set([...sceltaMese.options].map(o => o.value));
     for (const mese of mesiPremium()) {
       if (presenti.has(mese)) continue;
-      const voce = new Option(NOMI_MESI[Number(mese.slice(5, 7)) - 1], mese);
+      const voce = new Option(`${NOMI_MESI[Number(mese.slice(5, 7)) - 1]} · Premium`, mese);
       voce.dataset.premium = '';
       sceltaMese.add(voce);
     }

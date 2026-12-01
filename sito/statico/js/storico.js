@@ -10,7 +10,7 @@ import { giornoBreve, MESI, plurale, CITTA_DI_PARTENZA } from './formati.js';
 import { biglietto } from './biglietto-html.js';
 import { daPartire, fondiVoli } from './logica.js';
 import {
-  rigaStato, testoQuandoComprare, nomeTratta, destinazioni, haTratta, scegliTratta, giorniSeguiti,
+  rigaStato, testoQuandoComprare, nomeTratta, cittaMeta, destinazioni, haTratta, scegliTratta, giorniSeguiti,
   weekendDaMostrare, piuEconomico, scale, priceDomain, curvePaths, stepPoints, upcomingDepartures,
 } from './storico-logica.js';
 
@@ -125,16 +125,16 @@ async function avvia() {
     blocco.hidden = quale !== null;
   }
 
-  // Aperta già in Premium: i dati Premium si chiedono insieme a quelli dello storico.
+  // Aperta già in Premium: i dati Premium si chiedono subito, ma lo storico non li aspetta (sono il file più grosso):
+  // arrivano dopo, quando «Quando comprare» e «Quando partire» si rifanno (vedi il fondo di avvia).
   const inPremium = () => radice.dataset.profilo === 'premium';
   let premiumDati = null;
-  const premiumAllApertura = inPremium() && window.dovaiPremium ? window.dovaiPremium() : null;
+  if (inPremium()) window.dovaiPremium?.()?.catch(() => {});
 
   let indice;
   let gratis;
   try {
     [indice, gratis] = await Promise.all([leggi('/storico/indice.json'), leggi('/voli.json')]);
-    premiumDati = (await premiumAllApertura) ?? null;
   } catch (e) {
     mostraStato('errore');
     throw e;
@@ -183,7 +183,7 @@ async function avvia() {
   function disegnaComprare() {
     if (!comprare) return;
     if (!inPremium() || !file) { comprare.innerHTML = ''; return; }
-    const tratta = nomeTratta(scelta.casa, file.citta, scelta.ritorno);
+    const tratta = nomeTratta(scelta.casa, cittaMeta(scelta.meta, file.citta), scelta.ritorno);
     const conCurva = Object.entries(file.compagnie ?? {}).filter(([, c]) => c.curva?.length);
     // Due compagnie stanno affiancate da computer (CSS, da 900 px): ognuna ha metà del posto.
     const affiancate = conCurva.length > 1 && matchMedia('(min-width: 900px)').matches;
@@ -235,7 +235,7 @@ async function avvia() {
     const prezzi = punti.map(p => p[1]).filter(p => p != null);
     const n = giorniSeguiti(voce[1], file.ultimoGiorno);
     const oggi = punti.at(-1)[1];
-    const tratta = nomeTratta(scelta.casa, file.citta, scelta.ritorno);
+    const tratta = nomeTratta(scelta.casa, cittaMeta(scelta.meta, file.citta), scelta.ritorno);
     const etichetta = `${tratta}, volo ${nomeCia(cia)} del ${giornoBreve(data)}, sola andata: seguito da ${plurale(n, 'giorno', 'giorni')}, ` +
       `primo prezzo ${euro(prezzi[0])}, ${oggi == null ? 'oggi non in vendita' : `oggi ${euro(oggi)}`}, il più basso ${euro(Math.min(...prezzi))}.`;
     volo.innerHTML = graficoVolo(punti, etichetta, volo.clientWidth);
@@ -325,7 +325,7 @@ async function avvia() {
     // L'indirizzo chiedeva una tratta che non seguiamo: lo si dice, poi la prima che seguiamo da lì.
     avviso.hidden = !scelta.nonSeguita;
     avviso.textContent = scelta.nonSeguita ? `Questa tratta non la seguiamo ancora: ecco la prima che seguiamo da ${CITTA_DI_PARTENZA[scelta.casa] ?? scelta.casa}.` : '';
-    titolo.innerHTML = h`<span class="dato">${nomeTratta(scelta.casa, file.citta, scelta.ritorno)}</span> · seguita da ${plurale(file.giorni, 'giorno', 'giorni')}`;
+    titolo.innerHTML = h`<span class="dato">${nomeTratta(scelta.casa, cittaMeta(scelta.meta, file.citta), scelta.ritorno)}</span> · seguita da ${plurale(file.giorni, 'giorno', 'giorni')}`;
     mostraStato(null);
     disegnaComprare();
     riempiDate();

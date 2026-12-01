@@ -73,3 +73,10 @@ test('filtraTipo: senza tipo vale weekend', () => {
 test('consiglio: «circa 1 settimana» al singolare', () => {
   assert.equal(consiglio(volo(), solaAndata({ rise: 1, motivo: null, giorni: 90 }), ADESSO).testo, 'Puoi aspettare: di solito sale da circa 1 settimana prima');
 });
+
+test('consiglio: senza motivo e con meno di 28 giorni il biglietto dice «il consiglio arriva», come lo storico (R12)', () => {
+  assert.deepEqual(consiglio(volo(), solaAndata({ rise: null, motivo: null, giorni: 20 }), ADESSO),
+    { tipo: 'attesa', testo: 'Il consiglio arriva tra circa 8 giorni' });
+  // Da 28 giorni in su niente motivo vuol dire nessun consiglio, come prima.
+  assert.equal(consiglio(volo(), solaAndata({ rise: null, motivo: null, giorni: 28 }), ADESSO), null);
+});

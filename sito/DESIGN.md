@@ -74,7 +74,7 @@ Telefono prima: un biglietto per riga. `.biglietti` = `auto-fill, minmax(320px, 
 - Con JavaScript la lista cambia mentre si sceglie e «Mostra i voli» si nasconde; senza, resta.
 - Sul telefono l'etichetta «Tipo di weekend» c'è solo per i lettori di schermo.
 - Apertura e introduzione del bacino strette: l'introduzione sta dentro l'apertura (`extra`); sul telefono margini ridotti e filtri più stretti, perché la striscia non spinga giù i biglietti.
-- Misure del 25/11/2026 a 375×812 (inizio del primo biglietto): home 704, Puglia 784, Roma 762. Milano e Bergamo 838: era già fuori prima della striscia (836), per l'introduzione più lunga. Da computer il primo biglietto è quello del giorno, nell'apertura.
+- Misure a 375×812 (inizio del primo biglietto), 01/12/2026: **742 px in Gratis, 793 px in Premium**. Da computer il primo biglietto è quello del giorno, nell'apertura.
 
 ## Profilo Gratis / Premium d'esempio
 

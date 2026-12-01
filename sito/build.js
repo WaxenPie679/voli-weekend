@@ -125,7 +125,8 @@ ${instrada}    if (!(await autorizzato(request))) {
     const risposta = await env.ASSETS.fetch(request);
     const r = new Response(risposta.body, risposta);
     r.headers.set('X-Robots-Tag', NOINDEX);
-    r.headers.set('Cache-Control', 'private, no-store');
+    // I dati (premium.json pesa ~500 KB) restano 5 minuti nel browser di chi ha la password; il resto mai.
+    r.headers.set('Cache-Control', new URL(request.url).pathname.endsWith('.json') ? 'private, max-age=300' : 'private, no-store');
     return r;
   },
 };
@@ -142,7 +143,17 @@ async function storicoOVuoto(cartella) {
   }
 }
 
-export async function prepara({ cartella, out = join(QUI, 'dist'), adesso = new Date(), pubblica = false, titolare = TITOLARE, privato = PRIVATO, profiloEsempio = PROFILO_ESEMPIO, password = process.env.SITO_PASSWORD || '' } = {}) {
+// Le derivazioni complete, fatte prima di scrivere qualsiasi file: se una lancia, prepara ripiega (vedi sopra).
+const derivaStorico = riepiloghi => ({
+  indice: indiceStorico(riepiloghi),
+  tratte: [...tratteUniche(riepiloghi)].map(([k, f]) => [k, trattaStorico(f)]),
+});
+const derivaPremium = (storico, { adesso, voli }) => ({
+  voli: voliPremium(storico.premium, { adesso, voliOrari: voli }),
+  consigli: consigliPremium(storico.riepiloghi),
+});
+
+export async function prepara({ cartella, out = join(QUI, 'dist'), adesso = new Date(), pubblica = false, titolare = TITOLARE, privato = PRIVATO, profiloEsempio = PROFILO_ESEMPIO, password = process.env.SITO_PASSWORD || '', derivazioni = {} } = {}) {
   if (pubblica && !puoPubblicare(titolare, privato)) throw new Error(MSG_TITOLARE);
   const grezzi = await scaricaDati({ cartella });
   const { voli, bacini: stati, scartati } = riduci(grezzi, { adesso });
@@ -152,8 +163,24 @@ export async function prepara({ cartella, out = join(QUI, 'dist'), adesso = new 
   if (scartati > 0) avvisi.push(`${scartati} itinerari malformati o con scalo saltati.`);
   const storico = await storicoOVuoto(cartella);
   for (const [ramo, r] of Object.entries(storico.riepiloghi)) if (!r) avvisi.push(`Riepilogo dello storico «${ramo}» mancante: il suo bacino dice che lo storico parte stanotte.`);
-  const voliNotte = profiloEsempio ? voliPremium(storico.premium, { adesso, voliOrari: voli }) : [];
-  if (profiloEsempio) for (const [nome, f] of Object.entries(storico.premium)) if (!f) avvisi.push(`File Premium «${nome}» mancante.`);
+  // Anche un file notturno malformato non ferma la build: se la derivazione lancia, lo storico torna vuoto
+  // (i bacini dicono che parte stanotte) e il Premium senza voli né consigli.
+  let derivatoStorico;
+  try {
+    derivatoStorico = (derivazioni.storico ?? derivaStorico)(storico.riepiloghi);
+  } catch (e) {
+    avvisi.push(`Storico dei prezzi non derivabile (${e.message}): le pagine dicono che parte stanotte.`);
+    derivatoStorico = { indice: indiceStorico({}), tratte: [] };
+  }
+  let derivatoPremium = { voli: [], consigli: {} };
+  if (profiloEsempio) {
+    try {
+      derivatoPremium = (derivazioni.premium ?? derivaPremium)(storico, { adesso, voli });
+    } catch (e) {
+      avvisi.push(`File Premium non utilizzabili (${e.message}): il profilo Premium d'esempio resta senza voli.`);
+    }
+    for (const [nome, f] of Object.entries(storico.premium)) if (!f) avvisi.push(`File Premium «${nome}» mancante.`);
+  }
 
   const ctx = { voli, bacini: stati, adesso, profiloEsempio };
   const pagine = [home(ctx), ...bacini(ctx), premium(ctx), paginaStorico(ctx), ...servizio(ctx), errore(ctx)];
@@ -165,9 +192,9 @@ export async function prepara({ cartella, out = join(QUI, 'dist'), adesso = new 
   for (const p of pagine) await scrivi(fuori, fileDi(p.percorso), p.html);
   const elencoBacini = BACINI.map(({ slug, nome, aeroporti }) => ({ slug, nome, aeroporti }));
   await scrivi(fuori, 'voli.json', JSON.stringify({ generato: adesso.toISOString(), bacini: elencoBacini, voli }));
-  if (profiloEsempio) await scrivi(fuori, 'premium.json', JSON.stringify({ generato: adesso.toISOString(), voli: voliNotte.map(compattaVolo), consigli: consigliPremium(storico.riepiloghi) }));
-  await scrivi(fuori, 'storico/indice.json', JSON.stringify(indiceStorico(storico.riepiloghi)));
-  for (const [k, f] of tratteUniche(storico.riepiloghi)) await scrivi(fuori, `storico/tratte/${k}.json`, JSON.stringify(trattaStorico(f)));
+  if (profiloEsempio) await scrivi(fuori, 'premium.json', JSON.stringify({ generato: adesso.toISOString(), voli: derivatoPremium.voli.map(compattaVolo), consigli: derivatoPremium.consigli }));
+  await scrivi(fuori, 'storico/indice.json', JSON.stringify(derivatoStorico.indice));
+  for (const [k, t] of derivatoStorico.tratte) await scrivi(fuori, `storico/tratte/${k}.json`, JSON.stringify(t));
   await scrivi(fuori, MARCATORE, 'Cartella prodotta da sito/build.js: si può svuotare e rifare.\n');
   await scrivi(fuori, 'sitemap.xml', sitemap(pagine));
   await scrivi(fuori, 'robots.txt', privato ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nAllow: /\n\nSitemap: ${SITO}/sitemap.xml\n`);

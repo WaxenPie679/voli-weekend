@@ -1,7 +1,7 @@
 // Dati dello storico prezzi (riepiloghi notturni) e dei voli Premium (premium*.json) per il sito. Solo Node.
 import { join } from 'node:path';
 import { chiaveVolo, oraDiRoma } from './statico/js/formati.js';
-import { BACINI, DATI_URL, RIEPILOGO_URL, PREZZO_MAX } from './config.js';
+import { BACINI, DATI_URL, RIEPILOGO_URL, PREZZO_MAX, AEROPORTI_NOMI } from './config.js';
 import { cittaPulita, leggi, minutiTra } from './dati.js';
 import { urlCompagnia } from './statico/js/premium-dati.js';
 
@@ -16,7 +16,11 @@ const INSIEME = 8;
 // Anche le chiavi dei consigli usano il nome, così si cercano con `volo.cia`.
 const NOMI_COMPAGNIE = { ryanair: 'Ryanair', wizz: 'Wizz Air' };
 const nomeCompagnia = codice => NOMI_COMPAGNIE[codice] ?? codice;
+// Un file notturno malformato non deve fermare la build: una compagnia che non è un oggetto si salta.
+const oggetto = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const compagnieValide = f => Object.entries(f?.airlines ?? {}).filter(([, a]) => oggetto(a));
 
+const AEROPORTI_AMMESSI = new Set(Object.keys(AEROPORTI_NOMI));
 const rami = () => BACINI.flatMap(b => b.riepiloghi);
 const nomiPremium = () => BACINI.flatMap(b => b.premium);
 
@@ -68,7 +72,7 @@ export function tratteUniche(riepiloghi) {
   for (const r of rami()) {
     for (const [k, f] of Object.entries(riepiloghi?.[r]?.tratte ?? {})) {
       // La chiave diventa un nome di file: solo due codici IATA.
-      if (!f?.airlines || !/^[A-Z]{3}-[A-Z]{3}$/.test(k)) continue;
+      if (!oggetto(f?.airlines) || !/^[A-Z]{3}-[A-Z]{3}$/.test(k)) continue;
       const prima = uniche.get(k);
       if (!prima || (f.daysCollected ?? 0) > (prima.daysCollected ?? 0)) uniche.set(k, f);
     }
@@ -126,7 +130,7 @@ export function trattaStorico(f) {
     affidabilita: f.reliability,
     ultimoGiorno: f.lastDay,
     compagnie: Object.fromEntries(
-      Object.entries(f.airlines ?? {}).map(([cia, a]) => [cia, { curva: a.curve ?? [], rise: a.rise ?? null, motivo: a.motivo ?? null, voli: a.flights ?? [] }]),
+      compagnieValide(f).map(([cia, a]) => [cia, { curva: a.curve ?? [], rise: a.rise ?? null, motivo: a.motivo ?? null, voli: a.flights ?? [] }]),
     ),
   };
 }
@@ -135,7 +139,7 @@ export function trattaStorico(f) {
 export function consigliPremium(riepiloghi) {
   const consigli = {};
   for (const f of tratteUniche(riepiloghi).values()) {
-    for (const [cia, a] of Object.entries(f.airlines)) {
+    for (const [cia, a] of compagnieValide(f)) {
       consigli[`${f.from}-${f.to}|${nomeCompagnia(cia)}`] = { rise: a.rise ?? null, motivo: a.motivo ?? null, giorni: f.daysCollected };
     }
   }
@@ -183,7 +187,9 @@ export function voliPremium(premiumFiles, { adesso, voliOrari = [] }) {
   for (const f of Object.values(premiumFiles ?? {})) {
     const t = Date.parse(f?.generatedAt);
     if (!Number.isFinite(t) || ora - t > PREMIUM_VECCHIO_ORE * ORA_MS) continue;
-    for (const e of f.entries ?? []) {
+    for (const e of Array.isArray(f.entries) ? f.entries : []) {
+      // Come riduci per i voli orari: solo i nostri aeroporti di partenza.
+      if (!AEROPORTI_AMMESSI.has(e?.origin)) continue;
       let v;
       try {
         v = aVoloPremium(e);

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   rigaStato, testoQuandoComprare, weekendDaMostrare, piuEconomico, scegliTratta, giorniSeguiti, destinazioni,
-  priceDomain, curvePaths, stepPoints, upcomingDepartures, scale,
+  priceDomain, curvePaths, stepPoints, upcomingDepartures, scale, cittaMeta, nomeTratta,
 } from '../../sito/statico/js/storico-logica.js';
 
 const ADESSO = new Date('2026-12-01T10:00:00Z');
@@ -171,4 +171,21 @@ test('upcomingDepartures', () => {
     ['2026-11-12', [['2026-11-12', 'prezzo', 25]]],
   ];
   assert.deepEqual(upcomingDepartures(voli, '2026-11-12'), ['2026-11-12', '2026-11-18']);
+});
+
+test('destinazioni: tra due bacini la meta ha il nome del suo aeroporto, non la città del file', () => {
+  // I riepiloghi di FCO-BRI e BRI-FCO portano `citta` = il lato fuori dalla Puglia: per Roma direbbe «Bari».
+  const incrociate = { bacini: [
+    { slug: 'puglia', pronto: true, tratte: [{ o: 'BRI', d: 'FCO', citta: 'Roma' }, { o: 'FCO', d: 'BRI', citta: 'Roma' }, { o: 'BDS', d: 'MXP', citta: 'Milano' }] },
+    { slug: 'roma', pronto: true, tratte: [{ o: 'FCO', d: 'BRI', citta: 'Roma' }, { o: 'BRI', d: 'FCO', citta: 'Roma' }] },
+    { slug: 'milano-bergamo', pronto: true, tratte: [{ o: 'MXP', d: 'BDS', citta: 'Brindisi' }, { o: 'BGY', d: 'BRI', citta: 'Bari' }] },
+  ] };
+  assert.deepEqual(destinazioni(incrociate, 'FCO'), [{ d: 'BRI', citta: 'Bari' }]);
+  assert.deepEqual(destinazioni(incrociate, 'BRI'), [{ d: 'BGY', citta: 'Bergamo' }, { d: 'FCO', citta: 'Roma' }]);
+  assert.deepEqual(destinazioni(incrociate, 'MXP'), [{ d: 'BDS', citta: 'Brindisi' }]);
+  assert.deepEqual(destinazioni(incrociate, 'BDS'), [{ d: 'MXP', citta: 'Milano' }]);
+  assert.equal(cittaMeta('BRI', 'Roma'), 'Bari');
+  assert.equal(cittaMeta('STN', 'Londra'), 'Londra');
+  assert.equal(nomeTratta('FCO', cittaMeta('BRI', 'Roma')), 'Roma → Bari');
+  assert.equal(nomeTratta('BRI', cittaMeta('FCO', 'Roma'), true), 'Roma → Bari');
 });

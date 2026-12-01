@@ -55,6 +55,10 @@ export function nomeTratta(casa, citta, ritorno = false) {
 
 // ---------- Scelta della tratta ----------
 
+// Il nome della meta: se è un aeroporto dei bacini (FCO-BRI, MXP-BDS…) il suo nome di casa, perché `citta` del file
+// è il lato fuori dalla Puglia («Roma» anche dal lato di Roma, che andrebbe a «Bari»).
+export const cittaMeta = (codice, citta) => CITTA_DI_PARTENZA[codice] ?? (citta || codice);
+
 // Le mete di un aeroporto di casa nell'indice: [{ d, citta }] in ordine di città. Vale anche una tratta che
 // seguiamo solo al ritorno (dalla meta verso casa): la sceglie scegliTratta, con ritorno.
 export function destinazioni(indice, casa) {
@@ -62,7 +66,7 @@ export function destinazioni(indice, casa) {
   for (const b of indice?.bacini ?? []) {
     for (const t of b.tratte ?? []) {
       const meta = t.o === casa ? t.d : t.d === casa ? t.o : null;
-      if (meta && !viste.has(meta)) viste.set(meta, { d: meta, citta: t.citta || meta });
+      if (meta && !viste.has(meta)) viste.set(meta, { d: meta, citta: cittaMeta(meta, t.citta) });
     }
   }
   return [...viste.values()].sort((a, b) => a.citta.localeCompare(b.citta, 'it') || a.d.localeCompare(b.d));

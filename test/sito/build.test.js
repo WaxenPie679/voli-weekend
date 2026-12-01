@@ -210,3 +210,53 @@ test('senza riepiloghi né premium la build non si ferma: storico con i bacini n
   assert.deepEqual(JSON.parse(readFileSync(join(out, 'premium.json'), 'utf8')).voli, []);
   assert.ok(r.avvisi.some(a => a.includes('summary-roma')));
 });
+
+test('prepara finisce anche con riepiloghi e file Premium malformati: storico vuoto e nessun volo Premium, con un avviso', async () => {
+  const { dati, out } = cartelle();
+  const fix = p => new URL('./fixtures/storico/' + p, import.meta.url);
+  mkdirSync(join(dati, 'summary'));
+  copyFileSync(fix('summary/index.json'), join(dati, 'summary/index.json'));
+  const rotto = JSON.parse(readFileSync(fix('summary/BRI-STN.json'), 'utf8'));
+  rotto.airlines = { ryanair: null };
+  writeFileSync(join(dati, 'summary/BRI-STN.json'), JSON.stringify(rotto));
+  copyFileSync(fix('summary/STN-BRI.json'), join(dati, 'summary/STN-BRI.json'));
+  const premiumRotto = JSON.parse(readFileSync(fix('premium.json'), 'utf8'));
+  premiumRotto.entries = { non: 'una lista' };
+  writeFileSync(join(dati, 'premium.json'), JSON.stringify(premiumRotto));
+  const r = await prepara({ cartella: dati, out, adesso: ADESSO, privato: false, profiloEsempio: true });
+  assert.ok(r.pagine > 0);
+  const premium = JSON.parse(readFileSync(join(out, 'premium.json'), 'utf8'));
+  assert.deepEqual(premium.voli, []);
+  assert.ok(existsSync(join(out, 'storico/indice.json')));
+});
+
+test('prepara: se la derivazione dello storico stessa fallisce ripiega su indice vuoto, con avviso', async () => {
+  const { dati, out } = cartelle();
+  const fix = p => new URL('./fixtures/storico/' + p, import.meta.url);
+  mkdirSync(join(dati, 'summary'));
+  copyFileSync(fix('summary/index.json'), join(dati, 'summary/index.json'));
+  copyFileSync(fix('summary/BRI-STN.json'), join(dati, 'summary/BRI-STN.json'));
+  // Nessun controllo di forma può prevedere ogni guasto: `derivazioni` sostituisce le derivazioni con una che lancia.
+  const { avvisi, pagine } = await prepara({
+    cartella: dati, out, adesso: ADESSO, privato: false, profiloEsempio: true,
+    derivazioni: { storico: () => { throw new Error('rotto'); }, premium: () => { throw new Error('rotto'); } },
+  });
+  assert.ok(pagine > 0);
+  assert.ok(avvisi.some(a => /storico/i.test(a)));
+  assert.ok(avvisi.some(a => /Premium/.test(a)));
+  const indice = JSON.parse(readFileSync(join(out, 'storico/indice.json'), 'utf8'));
+  assert.ok(indice.bacini.every(b => b.pronto === false));
+});
+
+test('worker privato: i .json si tengono 5 minuti nel browser, tutto il resto no-store', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'worker-cache-'));
+  const file = join(dir, 'w.mjs');
+  writeFileSync(file, workerPrivato('segreto'));
+  const w = (await import(file)).default;
+  const env = { ASSETS: { fetch: async () => new Response('ok') } };
+  const chiedi = async percorso => (await w.fetch(new Request('https://dovaivoli.it' + percorso, { headers: { Authorization: 'Basic ' + btoa('b:segreto') } }), env)).headers.get('Cache-Control');
+  assert.equal(await chiedi('/premium.json'), 'private, max-age=300');
+  assert.equal(await chiedi('/storico/tratte/BRI-STN.json?x=1'), 'private, max-age=300');
+  assert.equal(await chiedi('/'), 'private, no-store');
+  assert.equal(await chiedi('/js/storico.js'), 'private, no-store');
+});
