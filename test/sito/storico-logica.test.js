@@ -189,3 +189,91 @@ test('destinazioni: tra due bacini la meta ha il nome del suo aeroporto, non la 
   assert.equal(nomeTratta('FCO', cittaMeta('BRI', 'Roma')), 'Roma → Bari');
   assert.equal(nomeTratta('BRI', cittaMeta('FCO', 'Roma'), true), 'Roma → Bari');
 });
+
+// ---------- Grafico relativo (Quando comprare, stesso volo / stesso weekend) ----------
+import {
+  SOGLIA_SETTIMANA, SETTIMANE_GRIGIE, settimaneVisibili, percorsi, scalaPercento, testoQuandoComprareRelativo,
+  testoSettimana, testoNessunaSettimana, testiInfo, segmenti, segmentoIniziale,
+} from '../../sito/statico/js/storico-logica.js';
+
+test('relativo: costanti', () => {
+  assert.equal(SOGLIA_SETTIMANA, 3);
+  assert.equal(SETTIMANE_GRIGIE, 12);
+});
+
+test('settimaneVisibili: solo n >= 3, per settimana crescente', () => {
+  const r = settimaneVisibili([[3, -0.1, -0.2, 0, 2], [1, -0.05, -0.1, 0, 3], [0, 0, 0, 0, 5]]);
+  assert.deepEqual(r.map(x => x[0]), [0, 1]);
+});
+
+test('percorsi: M riparte dopo un buco', () => {
+  const righe = [[0, 0, 0, 0, 5], [1, -0.1, -0.2, 0, 4], [3, -0.2, -0.3, -0.1, 3]];
+  const { linea, fascia } = percorsi(righe, x => x * 10, y => y * 100);
+  assert.equal((linea.match(/M/g) ?? []).length, 2);
+  assert.equal((fascia.match(/M/g) ?? []).length, 2);
+});
+
+test('percorsi: senza righe visibili, stringhe vuote', () => {
+  assert.deepEqual(percorsi([[2, 0, 0, 0, 1]], x => x, y => y), { linea: '', fascia: '' });
+});
+
+test('scalaPercento: passo 10 fino a 60, poi 20', () => {
+  assert.deepEqual(scalaPercento([[1, -0.2, -0.37, 0.12, 4]]), { lo: -40, hi: 20, tacche: [-40, -30, -20, -10, 0, 10, 20] });
+  assert.deepEqual(scalaPercento([[1, 0, -0.5, 0.45, 4]]), { lo: -60, hi: 60, tacche: [-60, -40, -20, 0, 20, 40, 60] });
+});
+
+test('testoQuandoComprareRelativo', () => {
+  assert.equal(testoQuandoComprareRelativo(null), 'Il grafico arriva con la raccolta di stanotte.');
+  assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'x' }), 'Il grafico arriva con la raccolta di stanotte.');
+  assert.equal(testoQuandoComprareRelativo({ rise: 4, motivo: null, settimaneUtili: 9 }), 'Di solito il prezzo sale da circa 4 settimane prima della partenza: conviene comprare prima.');
+  assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'poche-settimane', settimaneUtili: 5 }), 'Il consiglio arriva tra circa 3 settimane.');
+  assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'poche-settimane', settimaneUtili: 7 }), 'Il consiglio arriva tra circa 1 settimana.');
+  assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'minimo-ora', settimaneUtili: 9 }), 'Di solito non sale prima della partenza.');
+  assert.equal(testoQuandoComprareRelativo({ rise: null, motivo: 'altro', settimaneUtili: 9 }), 'Nessuna salita chiara finora.');
+});
+
+test('testoSettimana', () => {
+  assert.deepEqual(testoSettimana([3, -0.18, -0.25, -0.1, 4], 'voli'), {
+    titolo: '3 settimane prima', valore: 'di solito il 18% in meno della settimana di partenza',
+    fascia: 'metà dei voli tra −25% e −10%', visto: 'visto su 4 voli',
+  });
+  assert.equal(testoSettimana([1, 0.1, 0, 0.2, 3], 'voli').titolo, '1 settimana prima');
+  assert.equal(testoSettimana([1, 0.1, 0, 0.2, 3], 'voli').valore, 'di solito il 10% in più della settimana di partenza');
+  assert.equal(testoSettimana([0, 0, 0, 0, 3], 'voli').titolo, 'Settimana della partenza');
+  assert.equal(testoSettimana([2, 0.004, -0.1, 0.1, 3], 'voli').valore, 'di solito come nella settimana di partenza');
+  const w = testoSettimana([2, -0.1, -0.2, 0.1, 4], 'weekend');
+  assert.equal(w.visto, 'visto su 4 weekend');
+  assert.equal(w.fascia, 'metà dei weekend tra −20% e 10%');
+  assert.equal(testoSettimana(null, 'voli'), null);
+});
+
+test('testoNessunaSettimana e testiInfo', () => {
+  assert.equal(testoNessunaSettimana('voli'), 'Ancora nessuna settimana vista su almeno 3 voli: il grafico parte quando i primi voli seguiti arrivano alla partenza.');
+  assert.equal(testoNessunaSettimana('weekend'), 'Ancora nessuna settimana vista su almeno 3 weekend: il grafico parte quando i primi weekend seguiti arrivano alla partenza.');
+  assert.deepEqual(testiInfo('voli'), [
+    'Seguiamo ogni volo notte per notte, da quando è in vendita fino alla partenza.',
+    'Ogni settimana confrontiamo il suo prezzo con quello che aveva nella settimana della partenza: così la stagione non conta.',
+    'Il grafico mostra solo le settimane che abbiamo già visto su almeno 3 voli, e si allunga ogni settimana.',
+  ]);
+  assert.deepEqual(testiInfo('weekend'), [
+    'Seguiamo ogni weekend notte per notte, da quando è in vendita fino alla partenza.',
+    'Ogni settimana confrontiamo il suo prezzo con quello che aveva nella settimana della partenza: così la stagione non conta.',
+    'Il grafico mostra solo le settimane che abbiamo già visto su almeno 3 weekend, e si allunga ogni settimana.',
+    'Andata e ritorno è la coppia più economica del weekend, anche di due compagnie diverse.',
+  ]);
+});
+
+test('segmenti e segmentoIniziale', () => {
+  const rit = { andataRitorno: null };
+  const s = segmenti({ andata: null, ritorno: rit });
+  assert.deepEqual(s, { ar: false, andata: false, ritorno: true });
+  assert.equal(segmentoIniziale(false, s), 'ritorno');
+  assert.equal(segmentoIniziale(true, s), 'ritorno');
+  const a = { andataRitorno: { relativa: [[0, 0, 0, 0, 4], [1, -0.1, -0.2, 0, 3]] } };
+  const s2 = segmenti({ andata: a, ritorno: rit });
+  assert.deepEqual(s2, { ar: true, andata: true, ritorno: true });
+  assert.equal(segmentoIniziale(false, s2), 'ar');
+  assert.equal(segmentoIniziale(true, s2), 'ritorno');
+  assert.equal(segmenti({ andata: { andataRitorno: { relativa: [] } }, ritorno: null }).ar, true);
+  assert.equal(segmenti({ andata: {}, ritorno: null }).ar, false);
+});

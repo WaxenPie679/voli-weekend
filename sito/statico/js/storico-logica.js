@@ -228,3 +228,110 @@ export function upcomingDepartures(voli, ultimoGiorno) {
     .map(([data]) => data)
     .sort();
 }
+
+// ---------- Grafico relativo di «Quando comprare» (stesso volo / stesso weekend) ----------
+
+// Una settimana si vede solo se l'abbiamo già vista su almeno 3 unità; l'area grigia arriva a 12 settimane.
+export const SOGLIA_SETTIMANA = 3;
+export const SETTIMANE_GRIGIE = 12;
+
+// Le righe [w, med, p25, p75, n] da disegnare: n >= 3, per settimana crescente.
+export const settimaneVisibili = righe =>
+  (righe ?? []).filter(r => r[4] >= SOGLIA_SETTIMANA).sort((a, b) => a[0] - b[0]);
+
+// Linea sulle mediane e fascia p25–p75, solo sulle settimane visibili. Dopo un buco (settimane non consecutive)
+// il tracciato riparte con M: niente linea tra punti non vicini. sx/sy portano settimana e variazione in pixel.
+export function percorsi(righe, sx, sy) {
+  const visibili = settimaneVisibili(righe);
+  const pt = (x, y) => `${num(sx(x))},${num(sy(y))}`;
+  const tratti = [];
+  for (const r of visibili) {
+    const ultimo = tratti[tratti.length - 1];
+    if (ultimo && r[0] - ultimo[ultimo.length - 1][0] === 1) ultimo.push(r);
+    else tratti.push([r]);
+  }
+  const linea = tratti.map(t => t.map((r, i) => `${i ? 'L' : 'M'}${pt(r[0], r[1])}`).join('')).join('');
+  const fascia = tratti.map(t => {
+    const sopra = t.map((r, i) => `${i ? 'L' : 'M'}${pt(r[0], r[3])}`).join('');
+    const sotto = [...t].reverse().map(r => `L${pt(r[0], r[2])}`).join('');
+    return `${sopra}${sotto}Z`;
+  }).join('');
+  return { linea, fascia };
+}
+
+// L'asse in percento: copre ogni p25/p75 e lo 0, a multipli del passo (10 se l'escursione è fino a 60, altrimenti 20).
+export function scalaPercento(righe) {
+  const valori = [0];
+  for (const r of righe ?? []) valori.push(r[2] * 100, r[3] * 100);
+  const passo0 = Math.max(...valori) - Math.min(...valori) <= 60 ? 10 : 20;
+  const lo = Math.floor(Math.min(...valori) / passo0) * passo0;
+  const hi = Math.ceil(Math.max(...valori) / passo0) * passo0;
+  const tacche = [];
+  for (let v = lo; v <= hi; v += passo0) tacche.push(v);
+  return { lo, hi, tacche };
+}
+
+// La frase sotto il grafico. Senza consiglio (file vecchio, o senza settimaneUtili) il grafico non c'è ancora.
+export function testoQuandoComprareRelativo(consiglio) {
+  const { rise = null, motivo = null, settimaneUtili } = consiglio ?? {};
+  if (!consiglio || !Number.isFinite(settimaneUtili)) return 'Il grafico arriva con la raccolta di stanotte.';
+  if (rise != null) return `Di solito il prezzo sale da circa ${plurale(rise, 'settimana', 'settimane')} prima della partenza: conviene comprare prima.`;
+  if (settimaneUtili < 8) return `Il consiglio arriva tra circa ${plurale(8 - settimaneUtili, 'settimana', 'settimane')}.`;
+  if (motivo === 'minimo-ora') return 'Di solito non sale prima della partenza.';
+  return 'Nessuna salita chiara finora.';
+}
+
+// Percentuale col segno meno vero (U+2212); i positivi senza «+».
+const percento = x => {
+  const n = Math.round(x * 100);
+  return n < 0 ? `−${-n}%` : `${n}%`;
+};
+
+// Il riquadro della settimana toccata. unita: 'voli' | 'weekend'.
+export function testoSettimana(riga, unita) {
+  if (!riga) return null;
+  const [w, med, p25, p75, n] = riga;
+  const titolo = w === 0 ? 'Settimana della partenza' : `${plurale(w, 'settimana', 'settimane')} prima`;
+  const x = Math.round(med * 100);
+  const valore = x === 0
+    ? 'di solito come nella settimana di partenza'
+    : `di solito il ${Math.abs(x)}% ${x < 0 ? 'in meno' : 'in più'} della settimana di partenza`;
+  return {
+    titolo,
+    valore,
+    fascia: `metà dei ${unita} tra ${percento(p25)} e ${percento(p75)}`,
+    visto: `visto su ${n} ${unita}`,
+  };
+}
+
+export const testoNessunaSettimana = unita =>
+  `Ancora nessuna settimana vista su almeno ${SOGLIA_SETTIMANA} ${unita}: il grafico parte quando i primi ${unita} seguiti arrivano alla partenza.`;
+
+// Il riquadro «come si legge», chiuso finché non si tocca.
+export function testiInfo(unita) {
+  const weekend = unita === 'weekend';
+  const uno = weekend ? 'weekend' : 'volo';
+  const righe = [
+    `Seguiamo ogni ${uno} notte per notte, da quando è in vendita fino alla partenza.`,
+    'Ogni settimana confrontiamo il suo prezzo con quello che aveva nella settimana della partenza: così la stagione non conta.',
+    `Il grafico mostra solo le settimane che abbiamo già visto su almeno ${SOGLIA_SETTIMANA} ${unita}, e si allunga ogni settimana.`,
+  ];
+  if (weekend) righe.push('Andata e ritorno è la coppia più economica del weekend, anche di due compagnie diverse.');
+  return righe;
+}
+
+// Quali segmenti si possono scegliere: i file della tratta (andata: casa→meta, ritorno: meta→casa) o null.
+export function segmenti({ andata, ritorno }) {
+  const rel = andata?.andataRitorno?.relativa;
+  // Il segmento c'è se il campo c'è: con righe visibili si disegna, senza il riquadro dice che ancora non ce ne sono.
+  const ar = Array.isArray(rel);
+  return { ar, andata: !!andata, ritorno: !!ritorno };
+}
+
+// Il segmento con cui si apre: ritorno se la direzione in alto è il ritorno, altrimenti andata e ritorno;
+// se non è disponibile, il primo che lo è.
+export function segmentoIniziale(dirRitorno, disponibili) {
+  const voluto = dirRitorno ? 'ritorno' : 'ar';
+  if (disponibili?.[voluto]) return voluto;
+  return ['ar', 'andata', 'ritorno'].find(s => disponibili?.[s]) ?? voluto;
+}
