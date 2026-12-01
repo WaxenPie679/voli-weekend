@@ -4,6 +4,7 @@ import { DateTime } from 'luxon';
 import { obsKey } from './store.js';
 import { listDayFiles, readDayFile } from './run.js';
 import { GRUPPI } from '../gruppi.js';
+import { weekendSaturdays, bestTrip } from '../../web/weekend-trips.js';
 
 /** @typedef {import('./observe.js').Obs} Obs */
 /** [settimana, mediana, p25, p75, n] */
@@ -126,6 +127,14 @@ export function relativeAdvice(rows) {
   };
 }
 
+/** Aggiunge una gamba alla mappa coppia → data → gambe. */
+function putLeg(pairs, pair, leg) {
+  let byDate = pairs.get(pair);
+  if (!byDate) pairs.set(pair, (byDate = new Map()));
+  const l = byDate.get(leg.date);
+  if (l) l.push(leg); else byDate.set(leg.date, [leg]);
+}
+
 /** Giorni dall'epoca per una data AAAA-MM-GG (con cache: poche date distinte). */
 function dayNumberFactory() {
   const cache = new Map();
@@ -153,6 +162,7 @@ export function buildSummary(days, routes, { generatedAt, home = ['BRI', 'BDS'] 
   const flights = new Map(); // tratta -> compagnia -> Map(data -> {cambi: [[giorno, stato, prezzo]], orario})
   const units = new Map(); // tratta -> compagnia -> data -> settimana -> prezzi visti (solo prezzi, per la relativa)
   const airlinesOf = new Map(); // tratta -> Set compagnie
+  const weekends = new Map(); // `casa|meta` -> sabato -> settimana -> totali andata+ritorno visti (solo per la relativa)
 
   for (const { day, rows } of sorted) {
     const g = dayNum(day);
@@ -173,8 +183,15 @@ export function buildSummary(days, routes, { generatedAt, home = ['BRI', 'BDS'] 
       if (!prev || prev[1] !== r.state || prev[2] !== price) fv.cambi.push([day, r.state, price]);
       fv.orario = r.time ?? ''; // l'orario è quello dell'ultima riga vista
     }
+    const outPairs = new Map(); // `casa|meta` -> data -> gambe, costruite una volta a notte
+    const backPairs = new Map();
     for (const r of state.values()) {
       if (r.state !== 'prezzo' || r.date < day) continue;
+      if (r.price != null) {
+        const leg = { date: r.date, airline: r.airline, time: r.time ?? '', price: r.price };
+        if (home.includes(r.origin)) putLeg(outPairs, `${r.origin}|${r.dest}`, leg);
+        else if (home.includes(r.dest)) putLeg(backPairs, `${r.dest}|${r.origin}`, leg);
+      }
       const week = Math.min(MAX_WEEK, Math.floor((dayNum(r.date) - g) / 7));
       const rk = `${r.origin}-${r.dest}`;
       let byAirline = hists.get(rk);
@@ -195,6 +212,25 @@ export function buildSummary(days, routes, { generatedAt, home = ['BRI', 'BDS'] 
         let ps = uw.get(rawWeek);
         if (!ps) uw.set(rawWeek, (ps = []));
         ps.push(r.price);
+      }
+    }
+    // Weekend: solo le notti prima del sabato; compagnie miste, entrambe le gambe viste la stessa notte
+    for (const [pair, outMap] of outPairs) {
+      const backMap = backPairs.get(pair);
+      if (!backMap) continue;
+      for (const saturday of weekendSaturdays(day)) {
+        if (saturday <= day) continue;
+        const week = Math.floor((dayNum(saturday) - g) / 7);
+        if (week > MAX_WEEK) break; // i sabati sono crescenti
+        const { total } = bestTrip(outMap, backMap, saturday, 'weekend');
+        if (total == null) continue;
+        let bySat = weekends.get(pair);
+        if (!bySat) weekends.set(pair, (bySat = new Map()));
+        let byWeek = bySat.get(saturday);
+        if (!byWeek) bySat.set(saturday, (byWeek = new Map()));
+        let ps = byWeek.get(week);
+        if (!ps) byWeek.set(week, (ps = []));
+        ps.push(total);
       }
     }
   }
@@ -244,7 +280,12 @@ export function buildSummary(days, routes, { generatedAt, home = ['BRI', 'BDS'] 
       };
     }
     indexRoutes.push({ from, to, city, country, airlines });
-    files.set(rk, { from, to, city, country, lastDay, daysCollected, reliability: rel, airlines: perAirline });
+    const file = { from, to, city, country, lastDay, daysCollected, reliability: rel, airlines: perAirline };
+    if (home.includes(from)) { // andata e ritorno solo dalle tratte che partono da casa
+      const relativa = relativeCurve(weekends.get(`${from}|${to}`)?.values() ?? []);
+      file.andataRitorno = { relativa, ...relativeAdvice(relativa) };
+    }
+    files.set(rk, file);
   }
   indexRoutes.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1
     : a.city < b.city ? -1 : a.city > b.city ? 1 : a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
