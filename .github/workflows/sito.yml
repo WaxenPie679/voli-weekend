@@ -5,6 +5,12 @@ on:
     # Minuto non tondo: allo scoccare dell'ora GitHub accoda molte esecuzioni e le ritarda
     - cron: '41 * * * *'
   workflow_dispatch:
+  # Subito dopo la raccolta notturna: i giri orari di GitHub a volte saltano per ore, e senza questo
+  # le curve nuove di «Quando comprare» arriverebbero sul sito solo al primo giro orario che parte.
+  # Parte anche se un gruppo è fallito: gli altri riepiloghi sono comunque nuovi.
+  workflow_run:
+    workflows: ['Storico prezzi (Ryanair, Wizz)']
+    types: [completed]
   push:
     branches: [main]
     paths: ['sito/**', 'functions/**', '.github/workflows/sito.yml']
