@@ -35,3 +35,10 @@ test('workflow sito: wrangler a versione esatta', () => {
 test('workflow sito: si pubblica anche quando cambiano le functions del contatore', () => {
   assert.match(yml, /paths: \[[^\]]*'functions\/\*\*'/);
 });
+
+test('workflow sito: parte subito dopo la raccolta notturna dello storico', () => {
+  const storico = readFileSync(new URL('../../.github/workflows/history.yml', import.meta.url), 'utf8');
+  const nome = storico.match(/^name: (.+)$/m)[1].trim();
+  assert.match(yml, /workflow_run:\n\s+workflows: \['([^']+)'\]\n\s+types: \[completed\]/);
+  assert.equal(yml.match(/workflows: \['([^']+)'\]/)[1], nome, 'il nome deve combaciare con history.yml');
+});
